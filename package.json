@@ -1,0 +1,12 @@
+{
+  "name": "faq-app",
+  "version": "1.0.0",
+  "description": "FAQ App with Admin and Client",
+  "main": "api/app/index.php",
+  "scripts": {
+    "build": "echo 'Building FAQ app'"
+  },
+  "keywords": ["faq", "admin", "client"],
+  "author": "",
+  "license": "MIT"
+}

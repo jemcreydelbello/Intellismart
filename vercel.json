@@ -1,0 +1,22 @@
+{
+  "functions": {
+    "api/**/*.php": {
+      "runtime": "vercel-php@0.7.0"
+    }
+  },
+  "routes": [
+    {
+      "src": "/admin/(.*)",
+      "dest": "/api/admin/index.php"
+    },
+    {
+      "src": "/app/(.*)",
+      "dest": "/api/app/index.php"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/api/app/index.php"
+    }
+  ],
+  "buildCommand": "composer install --no-dev"
+}
