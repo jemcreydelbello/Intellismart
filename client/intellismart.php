@@ -4,11 +4,7 @@ require_once "connect.php";
 
 $is_logged_in = isset($_SESSION['client_id']) && !empty($_SESSION['client_id']);
 
-// Redirect to login if not authenticated
-if (!$is_logged_in) {
-    header("Location: userlogin.php");
-    exit();
-}
+// Optional login - content is accessible to all users
 
 $user_avatar = null;
 $user_name = null;

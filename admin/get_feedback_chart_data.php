@@ -11,13 +11,13 @@ if (!isset($_GET['subcategory_id'])) {
 
 $subcategory_id = intval($_GET['subcategory_id']);
 
-// Fetch articles and their feedback for the selected subcategory
+// Fetch articles and their average feedback ratings for the selected subcategory
 $articles_sql = "
     SELECT 
         a.article_id,
         a.title,
-        COALESCE(SUM(CASE WHEN af.is_helpful = 1 THEN 1 ELSE 0 END), 0) as likes,
-        COALESCE(SUM(CASE WHEN af.is_helpful = 0 THEN 1 ELSE 0 END), 0) as dislikes
+        COALESCE(AVG(CAST(af.is_helpful as DECIMAL(3,2))), 0) as average_rating,
+        COALESCE(COUNT(af.rating_id), 0) as total_ratings
     FROM articles a
     LEFT JOIN article_feedback af ON a.article_id = af.article_id
     WHERE a.subcategory_id = ?
@@ -35,8 +35,8 @@ while ($art_row = $articles_result->fetch_assoc()) {
     $articles[] = [
         'article_id' => $art_row['article_id'],
         'title' => $art_row['title'],
-        'likes' => intval($art_row['likes']),
-        'dislikes' => intval($art_row['dislikes'])
+        'average_rating' => floatval($art_row['average_rating']),
+        'total_ratings' => intval($art_row['total_ratings'])
     ];
 }
 $articles_stmt->close();

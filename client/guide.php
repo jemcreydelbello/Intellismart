@@ -4,11 +4,7 @@ require_once "connect.php";
 
 $is_logged_in = isset($_SESSION['client_id']) && !empty($_SESSION['client_id']);
 
-// Redirect to login if not authenticated
-if (!$is_logged_in) {
-    header("Location: userlogin.php");
-    exit();
-}
+// Optional login - guide is accessible to all users
 
 $user_avatar = null;
 $user_name = null;
@@ -56,10 +52,10 @@ if ($is_logged_in) {
     <div class="absolute inset-0 bg-black/40"></div>
     <section class="absolute inset-x-0 inset-y-0 z-20 flex flex-col items-center justify-center px-5">
         <h1 class="text-5xl md:text-6xl font-bold text-white mb-4 text-center drop-shadow-lg">
-            System Guide & How to Use Hrdotnet Genie
+            System Guide on How to Use Intellismart FAQ System
         </h1>
         <p class="text-xl text-white text-center drop-shadow-lg max-w-2xl">
-            Master the features of our comprehensive HR management platform
+            Learn the features of the system and how to navigate it effectively to get the most out of your FAQ system experience.
         </p>
     </section>
 </div>

@@ -18,7 +18,7 @@ if (isset($_GET['error'])) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>HR Genie | Admin Login</title>
     <link rel="icon" type="image/jpeg" href="assets/img/intellismart.jpg">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="login-style.css">
     <script src="https://www.google.com/recaptcha/api.js" async defer></script>
     <style>
         .notification-toast {
@@ -103,7 +103,7 @@ if (isset($_GET['error'])) {
             <div class="login-form-container">
                 <div class="form-header">
                     <h2 class="form-logo">HR Genie</h2>
-                    <h3 class="form-title">Welcome Aboard, Admin!</h3>
+                    <h3 class="form-title">Welcome Aboard!</h3>
                     <p class="form-subtitle">Enter your username and password to proceed.</p>
                 </div>
 

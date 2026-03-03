@@ -24,12 +24,6 @@ try {
         $tags = array_filter(array_map('intval', explode(',', $tag_ids)));
     }
     
-    // Validate max 3 tags
-    if (count($tags) > 3) {
-        echo json_encode(['success' => false, 'message' => 'Maximum 3 tags allowed per article']);
-        exit();
-    }
-    
     // First, check if article exists
     $check_sql = "SELECT article_id FROM ARTICLES WHERE article_id = ?";
     $stmt = $conn->prepare($check_sql);

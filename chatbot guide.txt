@@ -1,0 +1,12 @@
+Punta sa VSCODE Terminal
+
+copy paste niyo to
+
+cd C:\xampp\htdocs\FAQ\rasa_chatbot
+.\.venv310\Scripts\activate
+
+then next itype naman 
+
+.\start_enhanced_chatbot.bat
+
+then wait niyo lang kapag may nakita na kayo na succesfully naloaded yung FAQ articles pwede na magstart gamitin yung chatbot

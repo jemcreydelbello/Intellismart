@@ -8,8 +8,6 @@ include 'db.php';
 
 $search = isset($_GET['search']) ? $_GET['search'] : '';
 $filter_main_category = isset($_GET['filter_main_category']) ? $_GET['filter_main_category'] : '';
-$filter_category = isset($_GET['filter_category']) ? $_GET['filter_category'] : '';
-$filter_type = isset($_GET['filter_type']) ? $_GET['filter_type'] : '';
 $sort_by = isset($_GET['sort_by']) ? $_GET['sort_by'] : 'date_desc';
 $auto_open_article_id = isset($_GET['article_id']) ? (int)$_GET['article_id'] : null;
 
@@ -28,18 +26,11 @@ if ($main_categories_result && $main_categories_result->num_rows > 0) {
     }
 }
 
-// Fetch all subcategories from database
-$categories_sql = "SELECT DISTINCT subcategory_name FROM subcategories ORDER BY subcategory_name ASC";
-$categories_result = $conn->query($categories_sql);
-$categories = [];
-if ($categories_result && $categories_result->num_rows > 0) {
-    while ($cat_row = $categories_result->fetch_assoc()) {
-        $categories[] = $cat_row['subcategory_name'];
-    }
-}
+
+
 
 // Build SQL query
-$sql = "SELECT a.*, s.subcategory_name, c.category_name FROM ARTICLES a LEFT JOIN subcategories s ON a.subcategory_id = s.subcategory_id LEFT JOIN categories c ON s.category_id = c.category_id WHERE 1=1";
+$sql = "SELECT a.*, c.category_name FROM ARTICLES a LEFT JOIN categories c ON a.category_id = c.category_id WHERE 1=1";
 
 if (!empty($search)) {
     $search_escaped = $conn->real_escape_string($search);
@@ -51,38 +42,31 @@ if (!empty($filter_main_category)) {
     $sql .= " AND c.category_id='$filter_main_category_escaped'";
 }
 
-if (!empty($filter_category)) {
-    $filter_category_escaped = $conn->real_escape_string($filter_category);
-    $sql .= " AND s.subcategory_name='$filter_category_escaped'";
-}
-
 // Apply sorting
-// If both filters are applied, use sort_order first (from drag-and-drop), then date
-if (!empty($filter_main_category) && !empty($filter_category)) {
-    $sql .= " ORDER BY COALESCE(a.sort_order, 999999), a.article_date DESC";
-} else {
-    switch($sort_by) {
-        case 'title_asc':
-            $sql .= " ORDER BY a.title ASC";
-            break;
-        case 'title_desc':
-            $sql .= " ORDER BY a.title DESC";
-            break;
-        case 'category_asc':
-            $sql .= " ORDER BY s.subcategory_name ASC, a.title ASC";
-            break;
-        case 'date_oldest':
-            $sql .= " ORDER BY a.article_date ASC";
-            break;
-        case 'date_desc':
-        default:
-            $sql .= " ORDER BY a.article_date DESC";
-            break;
-    }
+switch($sort_by) {
+    case 'title_asc':
+        $sql .= " ORDER BY a.title ASC";
+        break;
+    case 'title_desc':
+        $sql .= " ORDER BY a.title DESC";
+        break;
+    case 'category_asc':
+        $sql .= " ORDER BY c.category_name ASC, a.title ASC";
+        break;
+    case 'date_oldest':
+        $sql .= " ORDER BY a.article_date ASC";
+        break;
+    case 'sort_order':
+        $sql .= " ORDER BY COALESCE(a.sort_order, 999999), a.article_date DESC";
+        break;
+    case 'date_desc':
+    default:
+        $sql .= " ORDER BY COALESCE(a.sort_order, 999999), a.article_date DESC";
+        break;
 }
 
 // Count total records before pagination
-$count_sql = "SELECT COUNT(DISTINCT a.article_id) as total FROM ARTICLES a LEFT JOIN subcategories s ON a.subcategory_id = s.subcategory_id LEFT JOIN categories c ON s.category_id = c.category_id WHERE 1=1";
+$count_sql = "SELECT COUNT(DISTINCT a.article_id) as total FROM articles a LEFT JOIN categories c ON a.category_id = c.category_id WHERE 1=1";
 if (!empty($search)) {
     $search_escaped = $conn->real_escape_string($search);
     $count_sql .= " AND (a.title LIKE '%$search_escaped%' OR a.content LIKE '%$search_escaped%')";
@@ -90,10 +74,6 @@ if (!empty($search)) {
 if (!empty($filter_main_category)) {
     $filter_main_category_escaped = $conn->real_escape_string($filter_main_category);
     $count_sql .= " AND c.category_id='$filter_main_category_escaped'";
-}
-if (!empty($filter_category)) {
-    $filter_category_escaped = $conn->real_escape_string($filter_category);
-    $count_sql .= " AND s.subcategory_name='$filter_category_escaped'";
 }
 $count_result = $conn->query($count_sql);
 $total_records = $count_result ? $count_result->fetch_assoc()['total'] : 0;
@@ -158,9 +138,9 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
         /* Table Container Styles */
         .table-container {
             background-color: white;
-            border-radius: 8px;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-            padding: 2rem;
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(142, 13, 13, 0.1);
+           
         }
 
         /* Pagination Styles */
@@ -168,15 +148,17 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-top: 2rem;
             padding-top: 1.5rem;
             border-top: 1px solid #E5E7EB;
             flex-wrap: wrap;
             gap: 1rem;
+            margin-right: 1.5rem;
+            margin-bottom: 1.5rem;
         }
 
         .table-footer-left {
             display: flex;
+            margin-left: 1.5rem;
             align-items: center;
             gap: 0.75rem;
             font-size: 0.875rem;
@@ -442,47 +424,171 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
             border: 1px solid #A7F3D0;
         }
 
-        /* Status Dropdown Styling */
-        .status-dropdown {
-            padding: 0.55rem 2.2rem 0.55rem 0.875rem;
-            background: #F3F4F6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%236B7280' d='M1 1l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 0.75rem center;
-            background-size: 12px;
-            color: #1F2937;
-            border: 1.5px solid #D1D5DB;
-            border-radius: 8px;
+        /* Status Toggle Button Styles */
+        .status-toggle-btn {
+            padding: 0.5rem 1.2rem;
+            background: linear-gradient(90deg, #3B82F6 0%, #F97316 100%);
+            color: white;
+            border: none;
+            border-radius: 6px;
             font-size: 0.8125rem;
-            font-weight: 500;
+            font-weight: 600;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
             cursor: pointer;
-            transition: all 0.2s ease;
-            appearance: none;
-            -webkit-appearance: none;
-            -moz-appearance: none;
-            min-width: 130px;
-            max-width: 140px;
-            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 95px;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .status-toggle-btn::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, #F97316 0%, #3B82F6 100%);
+            transition: left 0.3s ease;
+            z-index: -1;
+        }
+
+        .status-toggle-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 12px rgba(59, 130, 246, 0.3);
+        }
+
+        .status-toggle-btn:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .status-toggle-btn:hover::before {
+            left: 0;
+        }
+
+        /* Attachment Styles */
+        #dropZone {
+            border: 2px dashed #3B82F6;
+            border-radius: 8px;
+            padding: 2rem;
             text-align: center;
+            background: linear-gradient(135deg, #EFF6FF 0%, #F0F9FF 100%);
+            cursor: pointer;
+            transition: all 0.3s ease;
         }
 
-        .status-dropdown:hover {
-            border-color: #9CA3AF;
-            background-color: #FFFFFF;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+        #dropZone.drag-over {
+            border-color: #F97316;
+            background: linear-gradient(135deg, #FFF7ED 0%, #FFFBF0 100%);
+            transform: scale(1.02);
         }
 
-        .status-dropdown:focus {
-            outline: none;
-            border-color: #3B82F6;
-            background-color: #FFFFFF;
-            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1), inset 0 1px 2px rgba(0, 0, 0, 0.05);
+        .attachment-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.75rem 1rem;
+            background: white;
+            border: 1px solid #E5E7EB;
+            border-radius: 6px;
+            font-size: 0.875rem;
+            transition: all 0.2s ease;
         }
 
-        .status-dropdown option {
-            background: #FFFFFF;
-            color: #1F2937;
-            padding: 0.5rem 0.75rem;
+        .attachment-item:hover {
+            background: #F9FAFB;
+            border-color: #D1D5DB;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+        }
+
+        .attachment-info {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            flex: 1;
+            min-width: 0;
+        }
+
+        .attachment-icon {
+            width: 24px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(90deg, #3B82F6 0%, #F97316 100%);
+            color: white;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: bold;
+            flex-shrink: 0;
+        }
+
+        .attachment-details {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            min-width: 0;
+            flex: 1;
+        }
+
+        .attachment-name {
             font-weight: 500;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            color: #1F2937;
+            word-break: break-word;
+        }
+
+        .attachment-size {
+            color: #6B7280;
+            font-size: 0.75rem;
+        }
+
+        .attachment-delete {
+            background: none;
+            border: none;
+            color: #EF4444;
+            cursor: pointer;
+            padding: 0.5rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+            flex-shrink: 0;
+        }
+
+        .attachment-delete:hover {
+            color: #DC2626;
+            background: #FEE2E2;
+            border-radius: 4px;
+        }
+
+        .attachment-loading {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            padding: 0.75rem 1rem;
+            background: #F3F4F6;
+            border: 1px solid #E5E7EB;
+            border-radius: 6px;
+            font-size: 0.875rem;
+            color: #6B7280;
+        }
+
+        .attachment-loading-spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid #E5E7EB;
+            border-top-color: #3B82F6;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
         }
 
         /* Title Suggestions Styles */
@@ -571,6 +677,121 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
         .draggable-row.dragging .drag-handle {
             cursor: grabbing;
         }
+        
+        /* Custom Table Button Styling */
+        .ql-snow .ql-toolbar button.ql-table {
+            width: auto;
+            padding: 5px 10px;
+            height: 32px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .ql-snow .ql-toolbar button.ql-table::before {
+            content: "⊞ Table";
+            font-size: 12px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+        
+        .ql-snow .ql-toolbar button.ql-table:hover {
+            color: #1f2937;
+            background-color: #f3f4f6;
+        }
+        
+        /* Table styling in Quill editor */
+        .ql-editor table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+            background: #fff;
+        }
+        
+        .ql-editor table td {
+            border: 2px solid #333;
+            padding: 12px 10px;
+            background: #fafafa;
+            text-align: left;
+            min-height: 20px;
+            word-wrap: break-word;
+        }
+        
+        .ql-editor table tr:nth-child(even) td {
+            background: #f5f5f5;
+        }
+        
+        .ql-editor table td:hover {
+            background: #e8f4f8;
+        }
+        
+        /* Table Grid Picker */
+        .table-picker-container {
+            position: absolute;
+            display: none;
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 1000;
+            min-width: 250px;
+        }
+        
+        .table-picker-container.active {
+            display: block;
+        }
+        
+        .table-grid {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 4px;
+            margin-bottom: 10px;
+        }
+        
+        .table-grid-cell {
+            width: 24px;
+            height: 24px;
+            border: 1px solid #ddd;
+            background: #f9f9f9;
+            cursor: pointer;
+            border-radius: 2px;
+            transition: all 0.2s;
+        }
+        
+        .table-grid-cell:hover,
+        .table-grid-cell.selected {
+            background: #4f46e5;
+            border-color: #4f46e5;
+        }
+        
+        .table-picker-labels {
+            text-align: center;
+            font-size: 12px;
+            color: #666;
+            margin-bottom: 10px;
+        }
+        
+        .table-options {
+            border-top: 1px solid #ddd;
+            padding-top: 10px;
+        }
+        
+        .table-option-item {
+            padding: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            border-radius: 3px;
+            transition: background 0.2s;
+        }
+        
+        .table-option-item:hover {
+            background: #f0f0f0;
+        }
+        
+        .ql-snow .ql-toolbar button.ql-table:hover {
+            color: #1f2937;
+        }
     </style>
     <!-- Quill Rich Text Editor -->
     <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
@@ -604,21 +825,12 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                     </select>
                 </div>
 
-                <div class="filter-group">
-                    <label for="filterCategory">Subcategory:</label>
-                    <select id="filterCategory" onchange="applyFilters()" data-selected-value="<?= htmlspecialchars($filter_category) ?>">
-                        <option value="">All Subcategories</option>
-                        <?php foreach ($categories as $category): ?>
-                            <option value="<?= htmlspecialchars($category) ?>" <?= $filter_category === $category ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($category) ?>
-                            </option>
-                        <?php endforeach; ?>
-                    </select>
-                </div>
+                <!-- Subcategory filter removed -->
 
                 <div class="filter-group">
                     <label for="sortBy">Sort by:</label>
                     <select id="sortBy" onchange="applyFilters()">
+                        <option value="sort_order" <?= $sort_by === 'sort_order' ? 'selected' : '' ?>>Custom Order</option>
                         <option value="date_desc" <?= $sort_by === 'date_desc' ? 'selected' : '' ?>>Newest</option>
                         <option value="date_oldest" <?= $sort_by === 'date_oldest' ? 'selected' : '' ?>>Oldest</option>
                         <option value="title_asc" <?= $sort_by === 'title_asc' ? 'selected' : '' ?>>Title (A-Z)</option>
@@ -662,12 +874,12 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                             <div id="simpleQuestionFields" class="article-type-fields" style="display: none; padding: 1.5rem; background: #F9FAFB; border-radius: 8px; border: 1px solid #E5E7EB; min-height: 600px; overflow-y: auto;">
                                 <div class="form-group">
                                     <label for="modal_question">Question</label>
-                                    <div id="questionEditor" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 190px; max-height: 400px;"></div>
+                                    <div id="questionEditor" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 190px;"></div>
                                     <textarea id="modal_question" name="question" style="display: none;"></textarea>
                                 </div>
                                 <div class="form-group">
                                     <label for="modal_answer" style="margin-top: 1.5rem; display: block;">Answer</label>
-                                    <div id="answerEditor" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 190px; max-height: 500px;"></div>
+                                    <div id="answerEditor" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 190px;"></div>
                                     <textarea id="modal_answer" name="answer" style="display: none;"></textarea>
                                 </div>
                                 <div id="qaCurrentImageSection" style="display: none; margin-top: 2rem; padding-top: 2rem; border-top: 1px solid #E5E7EB;">
@@ -682,7 +894,7 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                             <div id="stepByStepFields" class="article-type-fields" style="display: none; padding: 1.5rem; background: #F9FAFB; border-radius: 8px; border: 1px solid #E5E7EB;">
                                 <div class="form-group">
                                     <label for="modal_introduction">Introduction</label>
-                                    <div id="introductionEditor" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 120px; max-height: 200px; margin-bottom: 1.5rem;"></div>
+                                    <div id="introductionEditor" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 200px; margin-bottom: 1.5rem; overflow-y: auto;"></div>
                                     <textarea id="modal_introduction" name="introduction" style="display: none;"></textarea>
                                 </div>
 
@@ -690,8 +902,8 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                                     <label>Steps</label>
                                     <div id="stepsContainer" style="display: flex; flex-direction: column; gap: 1rem;">
                                         <div class="step-item" data-step="1">
-                                            <input type="text" placeholder="Step 1 Title" class="step-title" name="step_1_title" style="width: 100%; padding: 0.5rem; margin-bottom: 0.5rem; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 0.875rem;">
-                                            <div class="step-editor" data-step="1" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 100px; max-height: 200px; margin-bottom: 0.5rem;"></div>
+                                            <input type="text" placeholder="Step 1 Title" class="step-title" name="step_1_title" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 0.95rem;">
+                                            <div class="step-editor" data-step="1" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 280px; margin-bottom: 1rem; overflow-y: auto;"></div>
                                             <textarea placeholder="Step 1 Description" class="step-description" name="step_1_description" style="display: none;"></textarea>
                                             <div style="margin-top: 1rem; padding: 1rem; background: #F3F4F6; border-radius: 6px;">
                                                 <label for="step_1_file" style="display: block; font-weight: 500; color: #374151; margin-bottom: 0.5rem; font-size: 0.875rem;">Upload File (Optional)</label>
@@ -751,7 +963,7 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
 
                             <div id="categoryDropdownGroup" class="form-group">
                                 <label for="modal_category_id">Category</label>
-                                <select id="modal_category_id" name="category_id" data-category-id="" required>
+                                <select id="modal_category_id" name="category_id" required>
                                     <option value="">Select Category</option>
                                     <?php 
                                     // Get category list with IDs
@@ -759,22 +971,17 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                                     $cat_result = $conn->query($cat_sql);
                                     if ($cat_result && $cat_result->num_rows > 0) {
                                         while ($cat_row = $cat_result->fetch_assoc()) {
-                                            echo '<option value="' . htmlspecialchars($cat_row['category_name']) . '" data-cat-id="' . intval($cat_row['category_id']) . '">' . htmlspecialchars($cat_row['category_name']) . '</option>';
+                                            echo '<option value="' . intval($cat_row['category_id']) . '">' . htmlspecialchars($cat_row['category_name']) . '</option>';
                                         }
                                     }
                                     ?>
                                 </select>
                             </div>
 
-                            <div class="form-group">
-                                <label for="modal_category">Subcategory</label>
-                                <select id="modal_category" name="category" data-category-id="" required>
-                                    <option value="">Select Subcategory</option>
-                                </select>
-                            </div>
+                            <!-- Subcategory dropdown removed -->
 
                             <div class="form-group">
-                                <label for="modal_tags">Tags (Max 3)</label>
+                                <label for="tagSearchInput">Tags</label>
                                 <div id="tagsSelector" style="display: flex; flex-direction: column; gap: 0.75rem;">
                                     <input type="text" id="tagSearchInput" placeholder="Search tags..." style="width: 100%; padding: 0.5rem; border: 1px solid #D1D5DB; border-radius: 4px; font-size: 0.875rem;">
                                     <div id="availableTagsContainer" style="display: flex; flex-wrap: wrap; gap: 0.5rem; max-height: 150px; overflow-y: auto; padding: 0.5rem; border: 1px solid #E5E7EB; border-radius: 4px; background: #F9FAFB;">
@@ -788,11 +995,23 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                             </div>
 
                             <div class="form-group">
-                                <label for="modal_status">Status</label>
-                                <select id="modal_status" name="status" required>
-                                    <option value="Publish" selected>Publish (Draft - Hidden)</option>
-                                    <option value="Published">Published (Live)</option>
-                                </select>
+                                <label for="attachmentUpload">Article Attachments</label>
+                                <div id="attachmentSection" style="display: flex; flex-direction: column; gap: 1rem;">
+                                    <!-- Drag and Drop Area -->
+                                    <div id="dropZone" style="border: 2px dashed #3B82F6; border-radius: 8px; padding: 2rem; text-align: center; background: linear-gradient(135deg, #EFF6FF 0%, #F0F9FF 100%); cursor: pointer; transition: all 0.3s ease;" onmouseover="this.style.borderColor='#F97316'; this.style.background='linear-gradient(135deg, #FFF7ED 0%, #FFFBF0 100%)'" onmouseout="this.style.borderColor='#3B82F6'; this.style.background='linear-gradient(135deg, #EFF6FF 0%, #F0F9FF 100%)'">
+                                        <svg style="width: 40px; height: 40px; margin: 0 auto 0.5rem; color: #3B82F6;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"></path>
+                                        </svg>
+                                        <p style="margin: 0 0 0.25rem; font-weight: 600; color: #1F2937;">Drop files here or click to browse</p>
+                                        <p style="margin: 0; font-size: 0.75rem; color: #6B7280;">Supported: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, ZIP (Max 50MB per file)</p>
+                                        <input type="file" id="attachmentUpload" multiple style="display: none;" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.zip">
+                                    </div>
+                                    
+                                    <!-- Uploaded Files List -->
+                                    <div id="attachmentsList" style="display: flex; flex-direction: column; gap: 0.5rem; max-height: 300px; overflow-y: auto;">
+                                        <span id="noAttachmentsMsg" style="color: #9CA3AF; font-size: 0.875rem;">No attachments yet</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
@@ -806,31 +1025,30 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                 </form>
             </div>
 
-            <div id="tableContainer" class="table-container">
-                <?php 
-                    $total_articles = $result ? $result->num_rows : 0;
-                    if ($search || $filter_main_category || $filter_category || $sort_by !== 'date_desc'):
-                ?>
-                <div class="results-info">
-                    Showing <?= $total_articles ?> 
-                    <?= $total_articles === 1 ? 'article' : 'articles' ?>
-                    <?php if ($search): ?>
-                        matching "<?= htmlspecialchars($search) ?>"
-                    <?php endif; ?>
-                </div>
+            <?php 
+                $total_articles = $result ? $result->num_rows : 0;
+                if ($search || $filter_main_category || $sort_by !== 'date_desc'):
+            ?>
+            <div class="results-info">
+                Showing <?= $total_articles ?> 
+                <?= $total_articles === 1 ? 'article' : 'articles' ?>
+                <?php if ($search): ?>
+                    matching "<?= htmlspecialchars($search) ?>"
                 <?php endif; ?>
+            </div>
+            <?php endif; ?>
+
+            <div id="tableContainer" class="table-container">
                 <table>
                     <thead>
                         <tr>
-                            <th style="width: 40px; text-align: center;">
-                                <?php if (!empty($filter_main_category) && !empty($filter_category)): ?>
-                                    <span title="Drag rows to reorder">⋮⋮</span>
-                                <?php endif; ?>
+                            <th style="width: 4; text-align: center;">
+                                <!-- Drag handle header -->
                             </th>
                             <th>Title</th>
                             <th>Type</th>
                             <th>Category</th>
-                            <th>Subcategory</th>
+                            <!-- Subcategory column removed -->
                             <th>Date</th>
                             <th>Status</th>
                         </tr>
@@ -857,17 +1075,15 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                                 $status = $row['status'] ?? 'Publish';
                                 $status_badge_class = $status === 'Published' ? 'status-badge-published' : 'status-badge-draft';
                                 
-                                // Determine if this row is draggable (requires both category and subcategory filters)
-                                $is_draggable = (!empty($filter_main_category) && !empty($filter_category)) ? 'true' : 'false';
-                                $draggable_class = (!empty($filter_main_category) && !empty($filter_category)) ? 'draggable-row' : '';
-                                $row_style = (!empty($filter_main_category) && !empty($filter_category)) ? 'cursor: grab;' : 'cursor: pointer;';
+                                // Row styling - always draggable with draggable-row class
+                                $draggable_class = 'draggable-row';
+                                $draggable_attr = 'draggable="true"';
+                                $row_style = 'cursor: grab;';
                             ?>
-                            <tr class="article-row <?= $draggable_class ?>" draggable="<?= $is_draggable ?>" data-title="<?= htmlspecialchars(strtolower($row['title'])) ?>" data-type="<?= htmlspecialchars($article_type) ?>" data-article-id="<?= htmlspecialchars($row['article_id']) ?>" data-image="<?= htmlspecialchars($row['article_image'] ?? '') ?>" style="<?= $row_style ?>">
+                            <tr class="article-row <?= $draggable_class ?>" <?= $draggable_attr ?> data-title="<?= htmlspecialchars(strtolower($row['title'])) ?>" data-type="<?= htmlspecialchars($article_type) ?>" data-article-id="<?= htmlspecialchars($row['article_id']) ?>" data-image="<?= htmlspecialchars($row['article_image'] ?? '') ?>" style="<?= $row_style ?>">
                                 <!-- Drag Handle -->
-                                <td style="text-align: center; padding: 0.75rem; user-select: none;" onclick="event.stopPropagation()">
-                                    <?php if (!empty($filter_main_category) && !empty($filter_category)): ?>
-                                        <span class="drag-handle" style="cursor: grab; font-size: 1.2em; color: #9CA3AF; display: flex; justify-content: center;">⋮⋮</span>
-                                    <?php endif; ?>
+                                <td style="text-align: center; padding: 0.75rem; user-select: none; color: #9CA3AF; font-size: 1.2rem; cursor: grab;" onclick="event.stopPropagation()" title="Drag to reorder">
+                                    ⋮⋮
                                 </td>
                                 <td onclick="openArticlePreviewDirect(<?= $row['article_id'] ?>)"><strong><?php 
                                     $displayTitle = htmlspecialchars($row['title']);
@@ -875,13 +1091,12 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                                 ?></strong></td>
                                 <td onclick="openArticlePreviewDirect(<?= $row['article_id'] ?>)"><span class="type-badge"><?= htmlspecialchars($article_type) ?></span></td>
                                 <td onclick="openArticlePreviewDirect(<?= $row['article_id'] ?>)"><?= htmlspecialchars($row['category_name'] ?? 'Uncategorized') ?></td>
-                                <td onclick="openArticlePreviewDirect(<?= $row['article_id'] ?>)"><?= htmlspecialchars($row['subcategory_name'] ?? 'Uncategorized') ?></td>
+                                <!-- Subcategory cell removed -->
                                 <td onclick="openArticlePreviewDirect(<?= $row['article_id'] ?>)"><?= htmlspecialchars($article_date) ?></td>
                                 <td onclick="event.stopPropagation()">
-                                    <select class="status-dropdown" data-article-id="<?= $row['article_id'] ?>" onchange="updateArticleStatus(this)">
-                                        <option value="Publish" <?= $status === 'Publish' ? 'selected' : '' ?>>Publish</option>
-                                        <option value="Published" <?= $status === 'Published' ? 'selected' : '' ?>>Published</option>
-                                    </select>
+                                    <button class="status-toggle-btn" data-article-id="<?= $row['article_id'] ?>" data-current-status="<?= $status ?>" onclick="toggleArticleStatus(this)">
+                                        <span><?= $status === 'Publish' ? 'Unpublished' : 'Published' ?></span>
+                                    </button>
                                 </td>
                             </tr>
                             <?php 
@@ -902,19 +1117,18 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                     <div class="table-footer-left">
                         <span>Showing data</span>
                         <select class="per-page-select" onchange="changePerPage(this.value)">
-                            <option value="5" <?php echo $per_page == 5 ? 'selected' : ''; ?>>5</option>
                             <option value="10" <?php echo $per_page == 10 ? 'selected' : ''; ?>>10</option>
-                            <option value="25" <?php echo $per_page == 25 ? 'selected' : ''; ?>>25</option>
+                            <option value="20" <?php echo $per_page == 20 ? 'selected' : ''; ?>>20</option>
+                            <option value="30" <?php echo $per_page == 30 ? 'selected' : ''; ?>>30</option>
+                            <option value="40" <?php echo $per_page == 40 ? 'selected' : ''; ?>>40</option>
                             <option value="50" <?php echo $per_page == 50 ? 'selected' : ''; ?>>50</option>
-                            <?php if (!empty($filter_main_category) && !empty($filter_category)): ?>
-                                <option value="<?php echo $total_records + 1000; ?>" <?php echo $per_page >= $total_records ? 'selected' : ''; ?>>All (for drag-drop)</option>
-                            <?php endif; ?>
+                            <option value="all" <?php echo $per_page == 999999 ? 'selected' : ''; ?>>Show all</option>
                         </select>
                         <span>out of <?php echo $total_records; ?> entries found</span>
                     </div>
                     <?php if ($per_page < $total_records): ?>
                     <div class="pagination">
-                        <a href="?page=<?php echo max(1, $page - 1); ?>&per_page=<?php echo $per_page; ?>&filter_main_category=<?php echo urlencode($filter_main_category); ?>&filter_category=<?php echo urlencode($filter_category); ?>&filter_type=<?php echo urlencode($filter_type); ?>&search=<?php echo urlencode($search); ?>&sort_by=<?php echo urlencode($sort_by); ?>" 
+                        <a href="?page=<?php echo max(1, $page - 1); ?>&per_page=<?php echo $per_page; ?>&filter_main_category=<?php echo urlencode($filter_main_category); ?>&search=<?php echo urlencode($search); ?>&sort_by=<?php echo urlencode($sort_by); ?>" 
                            class="pagination-btn <?php echo $page == 1 ? 'disabled' : ''; ?>">
                             &lt;
                         </a>
@@ -923,7 +1137,7 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                         $end_page = min($total_pages, $page + 2);
                         
                         if ($start_page > 1) {
-                            echo '<a href="?page=1&per_page=' . $per_page . '&filter_main_category=' . urlencode($filter_main_category) . '&filter_category=' . urlencode($filter_category) . '&filter_type=' . urlencode($filter_type) . '&search=' . urlencode($search) . '&sort_by=' . urlencode($sort_by) . '" class="pagination-btn">1</a>';
+                            echo '<a href="?page=1&per_page=' . $per_page . '&filter_main_category=' . urlencode($filter_main_category) . '&search=' . urlencode($search) . '&sort_by=' . urlencode($sort_by) . '" class="pagination-btn">1</a>';
                             if ($start_page > 2) {
                                 echo '<span class="pagination-btn disabled">...</span>';
                             }
@@ -931,24 +1145,24 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                         
                         for ($i = $start_page; $i <= $end_page; $i++) {
                             $active = ($i == $page) ? 'active' : '';
-                            echo '<a href="?page=' . $i . '&per_page=' . $per_page . '&filter_main_category=' . urlencode($filter_main_category) . '&filter_category=' . urlencode($filter_category) . '&filter_type=' . urlencode($filter_type) . '&search=' . urlencode($search) . '&sort_by=' . urlencode($sort_by) . '" class="pagination-btn ' . $active . '">' . $i . '</a>';
+                            echo '<a href="?page=' . $i . '&per_page=' . $per_page . '&filter_main_category=' . urlencode($filter_main_category) . '&search=' . urlencode($search) . '&sort_by=' . urlencode($sort_by) . '" class="pagination-btn ' . $active . '">' . $i . '</a>';
                         }
                         
                         if ($end_page < $total_pages) {
                             if ($end_page < $total_pages - 1) {
                                 echo '<span class="pagination-btn disabled">...</span>';
                             }
-                            echo '<a href="?page=' . $total_pages . '&per_page=' . $per_page . '&filter_main_category=' . urlencode($filter_main_category) . '&filter_category=' . urlencode($filter_category) . '&filter_type=' . urlencode($filter_type) . '&search=' . urlencode($search) . '&sort_by=' . urlencode($sort_by) . '" class="pagination-btn">' . $total_pages . '</a>';
+                            echo '<a href="?page=' . $total_pages . '&per_page=' . $per_page . '&filter_main_category=' . urlencode($filter_main_category) . '&search=' . urlencode($search) . '&sort_by=' . urlencode($sort_by) . '" class="pagination-btn">' . $total_pages . '</a>';
                         }
                         ?>
-                        <a href="?page=<?php echo min($total_pages, $page + 1); ?>&per_page=<?php echo $per_page; ?>&filter_main_category=<?php echo urlencode($filter_main_category); ?>&filter_category=<?php echo urlencode($filter_category); ?>&filter_type=<?php echo urlencode($filter_type); ?>&search=<?php echo urlencode($search); ?>&sort_by=<?php echo urlencode($sort_by); ?>" 
+                        <a href="?page=<?php echo min($total_pages, $page + 1); ?>&per_page=<?php echo $per_page; ?>&filter_main_category=<?php echo urlencode($filter_main_category); ?>&search=<?php echo urlencode($search); ?>&sort_by=<?php echo urlencode($sort_by); ?>" 
                            class="pagination-btn <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
                             &gt;
                         </a>
                     </div>
                     <?php else: ?>
                     <div style="text-align: center; color: #6B7280; font-size: 0.875rem; padding: 1rem;">
-                        Showing all <?php echo $total_records; ?> articles - Drag and drop to reorder
+                        Showing all <?php echo $total_records; ?> articles
                     </div>
                     <?php endif; ?>
                 </div>
@@ -1071,6 +1285,19 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                         </div>
                     </div>
                 </div>
+
+                <!-- Attachments Section -->
+                <div id="attachmentsSection" style="display: none; padding: 2rem; background: #F5F5F5; margin-top: 2rem; border-radius: 8px;">
+                    <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem;">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="color: #3B82F6;">
+                            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" fill="currentColor"/>
+                        </svg>
+                        <h3 style="font-size: 1.125rem; font-weight: 700; color: #1F2937; margin: 0;">Attachments</h3>
+                    </div>
+                    <div id="detailsAttachmentsList" style="display: flex; flex-direction: column; gap: 0.75rem;">
+                        <p style="color: #6B7280; font-size: 0.875rem; margin: 0;">No attachments</p>
+                    </div>
+                </div>
             </div>
 
             <!-- Action Buttons -->
@@ -1189,75 +1416,23 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
         function applyFilters() {
             const search = searchInput.value.trim();
             const filterMainCategory = document.getElementById('filterMainCategory').value;
-            const filterCategory = document.getElementById('filterCategory').value;
             const sortBy = document.getElementById('sortBy').value;
 
             const params = new URLSearchParams();
             if (search) params.append('search', search);
             if (filterMainCategory) params.append('filter_main_category', filterMainCategory);
-            if (filterCategory) params.append('filter_category', filterCategory);
             if (sortBy !== 'date_desc') params.append('sort_by', sortBy);
 
             const url = 'articles.php' + (params.toString() ? '?' + params.toString() : '');
             window.location.href = url;
         }
 
-        // Handle category filter changes - dynamically update subcategories
+        // Handle category filter changes
         const filterMainCategory = document.getElementById('filterMainCategory');
-        const filterCategory = document.getElementById('filterCategory');
 
         if (filterMainCategory) {
             filterMainCategory.addEventListener('change', function() {
-                const categoryId = this.value;
-                
-                if (categoryId) {
-                    // Fetch subcategories for this category
-                    fetch(`get_subcategories.php?category_id=${encodeURIComponent(categoryId)}`)
-                        .then(response => response.json())
-                        .then(data => {
-                            if (data.success && data.data) {
-                                // Clear current subcategories
-                                filterCategory.innerHTML = '<option value="">All Subcategories</option>';
-                                
-                                // Add new subcategories
-                                data.data.forEach(sub => {
-                                    const option = document.createElement('option');
-                                    option.value = sub.subcategory_name;
-                                    option.textContent = sub.subcategory_name;
-                                    filterCategory.appendChild(option);
-                                });
-                            }
-                        })
-                        .catch(error => {
-                            console.error('Error fetching subcategories:', error);
-                        });
-                } else {
-                    // If no category selected, load all subcategories
-                    loadAllSubcategories();
-                }
-            });
-        }
-
-        // Load all subcategories (when category is cleared)
-        function loadAllSubcategories() {
-            // Get all unique subcategories from the table rows
-            const allRows = document.querySelectorAll('.article-row');
-            const subcategories = new Set();
-            
-            allRows.forEach(row => {
-                const subcattext = row.cells[4]?.textContent.trim();
-                if (subcattext && subcattext !== '') {
-                    subcategories.add(subcattext);
-                }
-            });
-
-            // Update dropdown
-            filterCategory.innerHTML = '<option value="">All Subcategories</option>';
-            Array.from(subcategories).sort().forEach(subcat => {
-                const option = document.createElement('option');
-                option.value = subcat;
-                option.textContent = subcat;
-                filterCategory.appendChild(option);
+                applyFilters();
             });
         }
 
@@ -1404,7 +1579,14 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
         // Change per-page items
         function changePerPage(value) {
             const params = new URLSearchParams(window.location.search);
-            params.set('per_page', value);
+            
+            // If "all" (Drag and Drop) is selected, show all articles
+            if (value === 'all') {
+                params.set('per_page', '999999'); // Large number to show all
+            } else {
+                params.set('per_page', value);
+            }
+            
             params.set('page', '1'); // Reset to first page
             window.location.search = params.toString();
         }
@@ -1629,25 +1811,394 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
         IframeBlot.tagName = 'iframe';
         Quill.register(IframeBlot);
         
+        // Register custom Table Embed Blot to preserve table HTML
+        // This treats the entire table as a single embedded element that Quill won't try to sanitize
+        var Embed = Quill.import('blots/embed');
+        class TableEmbedBlot extends Embed {
+            static create(value) {
+                const container = document.createElement('div');
+                container.style.cssText = 'position: relative; margin: 15px 0;';
+                
+                const table = document.createElement('table');
+                if (typeof value === 'string') {
+                    // If value is HTML string, parse it
+                    const tempDiv = document.createElement('div');
+                    tempDiv.innerHTML = value;
+                    const tableElement = tempDiv.querySelector('table');
+                    if (tableElement) {
+                        table.innerHTML = tableElement.innerHTML;
+                        table.setAttribute('style', tableElement.getAttribute('style') || '');
+                    }
+                } else if (value && value.html) {
+                    table.innerHTML = value.html;
+                    table.setAttribute('style', value.style || '');
+                }
+                
+                container.appendChild(table);
+                return container;
+            }
+            
+            static value(node) {
+                const table = node.querySelector('table');
+                if (table) {
+                    return {
+                        html: table.innerHTML,
+                        style: table.getAttribute('style')
+                    };
+                }
+                return '';
+            }
+        }
+        TableEmbedBlot.blotName = 'tableEmbed';
+        TableEmbedBlot.tagName = 'div';
+        TableEmbedBlot.className = 'ql-table-embed';
+        Quill.register(TableEmbedBlot);
+        
+        // Allow table tags in the clipboard module to prevent stripping
+        const clipboard = Quill.import('modules/clipboard');
+        const originalMatchers = clipboard.DEFAULTS.matchers;
+        clipboard.DEFAULTS.matchers = [
+            ...originalMatchers,
+            ['table', () => new Delta()], // Preserve tables
+            ['tr', () => new Delta()],
+            ['td', () => new Delta()],
+            ['tbody', () => new Delta()]
+        ];
+        
+        // Custom table helper function
+        function createTable(rows, cols) {
+            let table = '<table style="width:100%; border-collapse: collapse; margin: 15px 0; background: #fff;"><tbody>';
+            for (let i = 0; i < rows; i++) {
+                table += '<tr>';
+                for (let j = 0; j < cols; j++) {
+                    table += '<td style="padding: 12px 10px; border: 2px solid #333; background: #fafafa; text-align: left; min-height: 20px;"><br></td>';
+                }
+                table += '</tr>';
+            }
+            table += '</tbody></table><p><br></p>';
+            return table;
+        }
+        
+        // Table dialog function with grid picker
+        function showTableDialog(quillInstance) {
+            let selectedRows = 0;
+            let selectedCols = 0;
+            
+            // Create dialog overlay
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.3);z-index:999;';
+            
+            // Create dialog container
+            const dialog = document.createElement('div');
+            dialog.style.cssText = 'position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:white;border:1px solid #ddd;border-radius:8px;padding:20px;box-shadow:0 5px 20px rgba(0,0,0,0.2);z-index:1000;min-width:320px;';
+            
+            dialog.innerHTML = `
+                <div>
+                    <div style="margin-bottom: 15px;">
+                        <strong style="font-size:16px;display:block;margin-bottom:5px;">Insert Table</strong>
+                        <p style="font-size: 12px; color: #666; margin: 0;">Click to select table size (like Microsoft Word)</p>
+                    </div>
+                    
+                    <div class="table-grid" id="tableGrid" style="display:grid;grid-template-columns:repeat(8,1fr);gap:2px;margin-bottom:15px;background:#000;padding:2px;"></div>
+                    
+                    <div style="text-align:center;font-size:13px;color:#333;margin-bottom:15px;">
+                        Rows: <strong id="selectedRows">0</strong> × Columns: <strong id="selectedCols">0</strong>
+                    </div>
+                    
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+                        <button id="insertTableBtn" style="padding: 10px; background: #4f46e5; color: white; border: none; border-radius: 4px; cursor: not-allowed; font-size: 13px; font-weight: 500; opacity: 0.6;" disabled>
+                            Insert Table
+                        </button>
+                        <button id="cancelTableBtn" style="padding: 10px; background: #e5e7eb; color: #333; border: 1px solid #d1d5db; border-radius: 4px; cursor: pointer; font-size: 13px; font-weight: 500;">
+                            Cancel
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            document.body.appendChild(overlay);
+            document.body.appendChild(dialog);
+            
+            // Create grid (10 rows × 8 cols)
+            const grid = document.getElementById('tableGrid');
+            const cells = [];
+            
+            for (let r = 0; r < 10; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const cell = document.createElement('div');
+                    cell.style.cssText = 'width:32px;height:32px;border:1px solid #333;background:#fff;cursor:pointer;border-radius:0px;transition:all 0.2s;';
+                    cell.setAttribute('data-row', r);
+                    cell.setAttribute('data-col', c);
+                    cells.push(cell);
+                    
+                    cell.addEventListener('mouseenter', function() {
+                        selectedRows = parseInt(this.getAttribute('data-row')) + 1;
+                        selectedCols = parseInt(this.getAttribute('data-col')) + 1;
+                        
+                        // Update all cells
+                        cells.forEach(c => {
+                            const r = parseInt(c.getAttribute('data-row'));
+                            const col = parseInt(c.getAttribute('data-col'));
+                            if (r < selectedRows && col < selectedCols) {
+                                c.style.background = '#000';
+                            } else {
+                                c.style.background = '#fff';
+                            }
+                        });
+                        
+                        document.getElementById('selectedRows').textContent = selectedRows;
+                        document.getElementById('selectedCols').textContent = selectedCols;
+                        
+                        if (selectedRows > 0 && selectedCols > 0) {
+                            const btn = document.getElementById('insertTableBtn');
+                            btn.disabled = false;
+                            btn.style.opacity = '1';
+                            btn.style.cursor = 'pointer';
+                        }
+                    });
+                    
+                    // Add click handler to select and lock the size
+                    cell.addEventListener('click', function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        
+                        selectedRows = parseInt(this.getAttribute('data-row')) + 1;
+                        selectedCols = parseInt(this.getAttribute('data-col')) + 1;
+                        
+                        // Update display
+                        document.getElementById('selectedRows').textContent = selectedRows;
+                        document.getElementById('selectedCols').textContent = selectedCols;
+                        
+                        // Update grid to show selected cells
+                        cells.forEach(c => {
+                            const r = parseInt(c.getAttribute('data-row'));
+                            const col = parseInt(c.getAttribute('data-col'));
+                            if (r < selectedRows && col < selectedCols) {
+                                c.style.background = '#000';
+                            } else {
+                                c.style.background = '#fff';
+                            }
+                        });
+                        
+                        // Enable insert button
+                        const btn = document.getElementById('insertTableBtn');
+                        btn.disabled = false;
+                        btn.style.opacity = '1';
+                        btn.style.cursor = 'pointer';
+                        
+                        // Remove hover listeners to stop following cursor
+                        cells.forEach(c => {
+                            c.style.pointerEvents = 'none';
+                        });
+                    });
+                    
+                    grid.appendChild(cell);
+                }
+            }
+            
+            // Insert table handler
+            const insertHandler = function() {
+                if (selectedRows > 0 && selectedCols > 0) {
+                    try {
+                        const tableHtml = createTable(selectedRows, selectedCols);
+                        console.log('Inserting table:', selectedRows, 'x', selectedCols);
+                        console.log('Editor ID:', quillInstance.container.id);
+                        
+                        // Set flag to prevent text-change listeners from overwriting during insertion
+                        window.insertingTable = true;
+                        console.log('Setting insertingTable flag to prevent text-change sync');
+                        
+                        // Update the textarea with the table HTML
+                        let textareaId = null;
+                        
+                        if (quillInstance.container.id === 'descriptionEditor') textareaId = 'modal_description';
+                        else if (quillInstance.container.id === 'questionEditor') textareaId = 'modal_question';
+                        else if (quillInstance.container.id === 'answerEditor') textareaId = 'modal_answer';
+                        else if (quillInstance.container.id === 'introductionEditor') textareaId = 'modal_introduction';
+                        
+                        console.log('Looking for textarea:', textareaId);
+                        
+                        // If we found the textarea, update it
+                        if (textareaId) {
+                            const textarea = document.getElementById(textareaId);
+                            if (textarea) {
+                                const currentValue = textarea.value;
+                                // Append table to existing content
+                                textarea.value = currentValue + tableHtml;
+                                textarea.dispatchEvent(new Event('change', { bubbles: true }));
+                                textarea.dispatchEvent(new Event('input', { bubbles: true }));
+                                console.log('✓ Updated textarea:', textareaId);
+                                console.log('✓ Textarea value preview:', textarea.value.substring(0, 100));
+                            } else {
+                                console.warn('Textarea not found with ID:', textareaId);
+                            }
+                        } else {
+                            console.warn('Could not identify textarea ID for editor:', quillInstance.container.id);
+                        }
+                        
+                        // Now display the table visually in the editor area
+                        const editorContainer = quillInstance.container;
+                        
+                        // Create a display div for the table that looks like it's part of the editor
+                        const tableDisplay = document.createElement('div');
+                        tableDisplay.className = 'ql-table-display';
+                        tableDisplay.style.cssText = 'margin: 15px 0; border: 1px solid #e5e7eb; background: #fff; border-radius: 4px; padding: 10px;';
+                        tableDisplay.setAttribute('data-table', 'true');
+                        tableDisplay.innerHTML = tableHtml.replace(/<p><br><\/p>$/, '');
+                        
+                        // Make all table cells editable
+                        const tableCells = tableDisplay.querySelectorAll('td');
+                        tableCells.forEach(cell => {
+                            cell.setAttribute('contenteditable', 'true');
+                            cell.style.cssText = 'padding: 12px 10px; border: 2px solid #333; background: #fafafa; text-align: left; min-height: 20px; cursor: text;';
+                            
+                            // Add event listener to sync cell content back to textarea
+                            cell.addEventListener('input', function(e) {
+                                // Update the table HTML in the textarea whenever a cell changes
+                                const updatedTableHTML = tableDisplay.innerHTML.replace(/contenteditable="true"/g, '');
+                                
+                                if (textareaId) {
+                                    const textarea = document.getElementById(textareaId);
+                                    if (textarea) {
+                                        // Keep the updated table content in sync
+                                        textarea.value = textarea.value.replace(/<table[\s\S]*?<\/table>/, '<table style="width:100%; border-collapse: collapse; margin: 15px 0; background: #fff;">' + updatedTableHTML.match(/<tbody>[\s\S]*?<\/tbody>/)[0] + '</table>');
+                                        textarea.dispatchEvent(new Event('change', { bubbles: true }));
+                                    }
+                                }
+                            });
+                            
+                            // Add focus effect
+                            cell.addEventListener('focus', function() {
+                                this.style.background = '#e0e7ff';
+                                this.style.outline = '2px solid #4f46e5';
+                                this.style.outlineOffset = '-2px';
+                            });
+                            
+                            cell.addEventListener('blur', function() {
+                                this.style.background = '#fafafa';
+                                this.style.outline = 'none';
+                            });
+                        });
+                        
+                        // Insert after the editor container
+                        if (editorContainer.nextSibling) {
+                            editorContainer.parentNode.insertBefore(tableDisplay, editorContainer.nextSibling);
+                        } else {
+                            editorContainer.parentNode.appendChild(tableDisplay);
+                        }
+                        
+                        console.log('✓ Table displayed visually in editor area with editable cells');
+                        
+                        // Reset flag after a small delay
+                        setTimeout(() => {
+                            window.insertingTable = false;
+                            console.log('Cleared insertingTable flag');
+                        }, 100);
+                        
+                        console.log('✓ Table inserted and textareas updated successfully');
+                        cleanup();
+                    } catch (e) {
+                        console.error('✗ Error inserting table:', e);
+                        window.insertingTable = false;
+                        alert('Error inserting table. Please try again.');
+                    }
+                }
+            };
+            
+            const cleanup = function() {
+                overlay.remove();
+                dialog.remove();
+                document.removeEventListener('keydown', escapeHandler);
+            };
+            
+            const escapeHandler = function(e) {
+                if (e.key === 'Escape') {
+                    cleanup();
+                }
+            };
+            
+            // Button handlers
+            document.getElementById('insertTableBtn').addEventListener('click', insertHandler);
+            document.getElementById('cancelTableBtn').addEventListener('click', cleanup);
+            
+            // Close on escape key
+            document.addEventListener('keydown', escapeHandler);
+            
+            // Close when clicking overlay
+            overlay.addEventListener('click', cleanup);
+        }
+        
+        // Attach table handler to editor
+        function attachTableHandler(quillInstance, editorId) {
+            // Wait for toolbar to be created, then add custom table button
+            setTimeout(() => {
+                const toolbar = quillInstance.container.previousElementSibling;
+                if (toolbar) {
+                    // Check if button already exists
+                    let tableBtn = toolbar.querySelector('.ql-table');
+                    
+                    if (!tableBtn) {
+                        // Create table button
+                        tableBtn = document.createElement('button');
+                        tableBtn.classList.add('ql-table');
+                        tableBtn.title = 'Insert Table';
+                        tableBtn.innerHTML = '⊞ Table';
+                        tableBtn.type = 'button';
+                        
+                        // Insert before clean button
+                        const cleanBtn = toolbar.querySelector('.ql-clean');
+                        if (cleanBtn && cleanBtn.parentNode) {
+                            cleanBtn.parentNode.insertBefore(tableBtn, cleanBtn);
+                        } else {
+                            toolbar.appendChild(tableBtn);
+                        }
+                        
+                        console.log('Table button created for editor:', quillInstance.container.id);
+                    }
+                    
+                    // Attach click handler
+                    tableBtn.onclick = function(e) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        showTableDialog(quillInstance);
+                        return false;
+                    };
+                } else {
+                    console.error('Toolbar not found for editor:', quillInstance.container.id);
+                }
+            }, 200);
+        }
+        
         function initializeQuillEditor() {
+            // Check if Quill is loaded
+            if (typeof Quill === 'undefined') {
+                console.error('Quill is not loaded. Retrying in 500ms...');
+                setTimeout(initializeQuillEditor, 500);
+                return;
+            }
+            
+            // Build toolbar
+            const toolbarConfig = [
+                ['bold', 'italic', 'underline', 'strike'],
+                [{ 'font': [] }, { 'size': ['small', false, 'large', 'huge'] }],
+                [{ 'color': [] }, { 'background': [] }],
+                [{ 'header': 1 }, { 'header': 2 }],
+                ['blockquote', 'code-block'],
+                [{ 'list': 'ordered'}, { 'list': 'bullet' }],
+                [{ 'script': 'sub'}, { 'script': 'super' }],
+                [{ 'align': [] }],
+                [{ 'indent': '+1' }, { 'indent': '-1' }],
+                ['link', 'video'],
+                ['clean']
+            ];
+            
             const editorConfig = {
                 theme: 'snow',
                 modules: {
                     clipboard: {
                         matchVisual: false
                     },
-                    toolbar: [
-                        ['bold', 'italic', 'underline', 'strike'],
-                        [{ 'font': [] }, { 'size': ['small', false, 'large', 'huge'] }],
-                        [{ 'color': [] }, { 'background': [] }],
-                        [{ 'header': 1 }, { 'header': 2 }],
-                        ['blockquote', 'code-block'],
-                        [{ 'list': 'ordered'}, { 'list': 'bullet' }],
-                        [{ 'script': 'sub'}, { 'script': 'super' }],
-                        [{ 'align': [] }],
-                        ['link', 'video'],
-                        ['clean']
-                    ]
+                    toolbar: toolbarConfig
                 }
             };
 
@@ -1665,8 +2216,11 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                         placeholder: 'Enter your Description here...'
                     });
                     window.quillEditors.description.on('text-change', function() {
+                        // Skip sync if we're in the middle of inserting a table
+                        if (window.insertingTable === true) return;
                         document.getElementById('modal_description').value = window.quillEditors.description.root.innerHTML;
                     });
+                    attachTableHandler(window.quillEditors.description);
                 }
             }
 
@@ -1679,12 +2233,15 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                         placeholder: 'Enter the question...'
                     });
                     window.quillEditors.question.on('text-change', function() {
+                        // Skip sync if we're in the middle of inserting a table
+                        if (window.insertingTable === true) return;
                         const textarea = document.getElementById('modal_question');
                         if (textarea) {
                             textarea.value = window.quillEditors.question.root.innerHTML;
                             console.log('Question synced:', textarea.value.substring(0, 50));
                         }
                     });
+                    attachTableHandler(window.quillEditors.question);
                 }
             }
 
@@ -1697,12 +2254,15 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                         placeholder: 'Enter the answer...'
                     });
                     window.quillEditors.answer.on('text-change', function() {
+                        // Skip sync if we're in the middle of inserting a table
+                        if (window.insertingTable === true) return;
                         const textarea = document.getElementById('modal_answer');
                         if (textarea) {
                             textarea.value = window.quillEditors.answer.root.innerHTML;
                             console.log('Answer synced:', textarea.value.substring(0, 50));
                         }
                     });
+                    attachTableHandler(window.quillEditors.answer);
                 }
             }
 
@@ -1715,11 +2275,14 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                         placeholder: 'Enter introduction for the steps...'
                     });
                     window.quillEditors.introduction.on('text-change', function() {
+                        // Skip sync if we're in the middle of inserting a table
+                        if (window.insertingTable === true) return;
                         const textarea = document.getElementById('modal_introduction');
                         if (textarea) {
                             textarea.value = window.quillEditors.introduction.root.innerHTML;
                         }
                     });
+                    attachTableHandler(window.quillEditors.introduction);
                 }
             }
 
@@ -1732,8 +2295,11 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                         placeholder: 'Enter step description...'
                     });
                     window.quillEditors.steps[stepNum].on('text-change', function() {
+                        // Skip sync if we're in the middle of inserting a table
+                        if (window.insertingTable === true) return;
                         document.querySelector(`textarea[name="step_${stepNum}_description"]`).value = window.quillEditors.steps[stepNum].root.innerHTML;
                     });
+                    attachTableHandler(window.quillEditors.steps[stepNum]);
                 }
             });
         }
@@ -1779,7 +2345,13 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                 setTimeout(() => {
                     initializeQuillEditor();
                     clearQuillEditors();
-                }, 100);
+                    
+                    // Reinitialize table handlers for all editors
+                    if (window.quillEditors.description) attachTableHandler(window.quillEditors.description);
+                    if (window.quillEditors.question) attachTableHandler(window.quillEditors.question);
+                    if (window.quillEditors.answer) attachTableHandler(window.quillEditors.answer);
+                    if (window.quillEditors.introduction) attachTableHandler(window.quillEditors.introduction);
+                }, 150);
             }
         };
 
@@ -1792,7 +2364,13 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
             originalOpenEditModal(articleId);
             setTimeout(() => {
                 initializeQuillEditor();
-            }, 200);
+                
+                // Reinitialize table handlers for all editors
+                if (window.quillEditors.description) attachTableHandler(window.quillEditors.description);
+                if (window.quillEditors.question) attachTableHandler(window.quillEditors.question);
+                if (window.quillEditors.answer) attachTableHandler(window.quillEditors.answer);
+                if (window.quillEditors.introduction) attachTableHandler(window.quillEditors.introduction);
+            }, 250);
         };
 
         // Toggle Article Menu Dropdown
@@ -1900,15 +2478,13 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                     const urlParams = new URLSearchParams(window.location.search);
                     const currentPage = urlParams.get('page') || '1';
                     const perPage = urlParams.get('per_page') || '5';
-                    const filterCategory = urlParams.get('filter_category') || '';
-                    const filterType = urlParams.get('filter_type') || '';
+                    const filterMainCategory = urlParams.get('filter_main_category') || '';
                     const search = urlParams.get('search') || '';
                     const sortBy = urlParams.get('sort_by') || 'date_desc';
                     
                     // Build redirect URL with pagination parameters
                     let redirectUrl = `delete.php?id=${articleId}&page=${currentPage}&per_page=${perPage}&sort_by=${sortBy}`;
-                    if (filterCategory) redirectUrl += `&filter_category=${encodeURIComponent(filterCategory)}`;
-                    if (filterType) redirectUrl += `&filter_type=${encodeURIComponent(filterType)}`;
+                    if (filterMainCategory) redirectUrl += `&filter_main_category=${encodeURIComponent(filterMainCategory)}`;
                     if (search) redirectUrl += `&search=${encodeURIComponent(search)}`;
                     
                     window.location.href = redirectUrl;
@@ -1929,9 +2505,15 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
         });
 
         // Update Article Status via AJAX
-        function updateArticleStatus(selectElement) {
-            const articleId = selectElement.getAttribute('data-article-id');
-            const newStatus = selectElement.value;
+        function toggleArticleStatus(buttonElement) {
+            const articleId = buttonElement.getAttribute('data-article-id');
+            const currentStatus = buttonElement.getAttribute('data-current-status');
+            const newStatus = currentStatus === 'Publish' ? 'Published' : 'Publish';
+            const displayText = newStatus === 'Publish' ? 'Unpublished' : 'Published';
+            
+            // Add loading state
+            buttonElement.style.opacity = '0.6';
+            buttonElement.style.pointerEvents = 'none';
             
             fetch('update_article_status.php', {
                 method: 'POST',
@@ -1946,17 +2528,295 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
+                    // Update button immediately
+                    buttonElement.setAttribute('data-current-status', newStatus);
+                    const spanElement = buttonElement.querySelector('span');
+                    if (spanElement) {
+                        spanElement.textContent = displayText;
+                    }
+                    
+                    // Remove loading state
+                    buttonElement.style.opacity = '1';
+                    buttonElement.style.pointerEvents = 'auto';
+                    
                     showNotification('Article status updated successfully!', 'success');
                 } else {
+                    // Remove loading state on error
+                    buttonElement.style.opacity = '1';
+                    buttonElement.style.pointerEvents = 'auto';
                     showNotification('Error updating article status: ' + data.message, 'error');
-                    // Revert the dropdown to previous value
-                    location.reload();
                 }
             })
             .catch(error => {
+                // Remove loading state on error
+                buttonElement.style.opacity = '1';
+                buttonElement.style.pointerEvents = 'auto';
                 console.error('Error:', error);
                 showNotification('Error updating article status', 'error');
-                location.reload();
+            });
+        }
+
+        // ===== ATTACHMENT HANDLING =====
+        let currentArticleAttachments = {};
+        let stagingAttachments = [];
+
+        function initializeAttachmentHandling() {
+            const dropZone = document.getElementById('dropZone');
+            const attachmentUpload = document.getElementById('attachmentUpload');
+            
+            if (!dropZone || !attachmentUpload) return;
+            
+            // Click to select files
+            dropZone.addEventListener('click', () => attachmentUpload.click());
+            
+            // Drag and drop
+            dropZone.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.add('drag-over');
+            });
+            
+            dropZone.addEventListener('dragleave', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('drag-over');
+            });
+            
+            dropZone.addEventListener('drop', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                dropZone.classList.remove('drag-over');
+                
+                const files = e.dataTransfer.files;
+                handleFileSelection(files);
+            });
+            
+            // File input change
+            attachmentUpload.addEventListener('change', (e) => {
+                handleFileSelection(e.target.files);
+                // Reset input so the same file can be selected again
+                attachmentUpload.value = '';
+            });
+        }
+
+        function handleFileSelection(files) {
+            if (!files || files.length === 0) return;
+            
+            for (let file of files) {
+                // Validate file type
+                const allowedTypes = [
+                    'application/pdf',
+                    'application/msword',
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'application/vnd.ms-powerpoint',
+                    'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                    'application/vnd.ms-excel',
+                    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'text/plain',
+                    'application/zip',
+                    'application/x-zip-compressed'
+                ];
+                
+                if (!allowedTypes.includes(file.type)) {
+                    showNotification(`Invalid file type: ${file.name}. Allowed: PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, TXT, ZIP`, 'error');
+                    continue;
+                }
+                
+                if (file.size > 50 * 1024 * 1024) {
+                    showNotification(`File too large: ${file.name}. Max 50MB`, 'error');
+                    continue;
+                }
+                
+                uploadAttachment(file);
+            }
+        }
+
+        function uploadAttachment(file) {
+            const formData = new FormData();
+            formData.append('action', 'upload');
+            formData.append('article_id', 0); // Temporary, will be 0 for new articles
+            formData.append('file', file);
+            
+            // Show loading indicator
+            const attachmentsList = document.getElementById('attachmentsList');
+            const loadingId = 'loading_' + Date.now();
+            const loadingElement = document.createElement('div');
+            loadingElement.id = loadingId;
+            loadingElement.className = 'attachment-loading';
+            loadingElement.innerHTML = `
+                <div class="attachment-loading-spinner"></div>
+                <span>Uploading ${file.name}...</span>
+            `;
+            attachmentsList.appendChild(loadingElement);
+            
+            fetch('manage_attachments.php', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                const loadingEl = document.getElementById(loadingId);
+                if (loadingEl) loadingEl.remove();
+                
+                if (data.success) {
+                    // Generate unique ID for staging attachments (use attachment_id if it exists, otherwise generate one)
+                    const attachmentId = data.attachment_id || 'stage_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+                    
+                    // Add to staging (for new articles) or database (for existing)
+                    const attachmentData = {
+                        id: attachmentId,
+                        filename: data.filename || '',
+                        original_filename: data.original_filename,
+                        file_size: data.file_size,
+                        file_type: data.file_type || ''
+                    };
+                    
+                    stagingAttachments.push(attachmentData);
+                    displayAttachment(attachmentId, data.original_filename, data.file_size, data.is_staging !== false);
+                    showNotification('File uploaded successfully: ' + file.name, 'success');
+                } else {
+                    showNotification('Upload failed: ' + data.message, 'error');
+                }
+            })
+            .catch(error => {
+                const loadingEl = document.getElementById(loadingId);
+                if (loadingEl) loadingEl.remove();
+                console.error('Error:', error);
+                showNotification('Upload error', 'error');
+            });
+        }
+
+        function displayAttachment(attachmentId, filename, fileSize, isStaging = false) {
+            const attachmentsList = document.getElementById('attachmentsList');
+            const noAttachmentsMsg = document.getElementById('noAttachmentsMsg');
+            
+            // Hide "no attachments" message
+            if (noAttachmentsMsg) {
+                noAttachmentsMsg.style.display = 'none';
+            }
+            
+            const attachmentItem = document.createElement('div');
+            attachmentItem.className = 'attachment-item';
+            attachmentItem.id = 'attachment_' + attachmentId;
+            
+            // Get file extension
+            const ext = filename.split('.').pop().toUpperCase();
+            const fileSizeKB = (fileSize / 1024).toFixed(2);
+            
+            attachmentItem.innerHTML = `
+                <div style="display: flex; align-items: center; gap: 1rem; padding: 1rem; background: linear-gradient(to right, rgb(240, 249, 255), rgb(255, 247, 237)); border: 1px solid rgb(191, 219, 254); border-radius: 8px; flex: 1; transition: all 0.2s ease;" onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,0.1)'; this.style.borderColor='rgb(147, 197, 253)';" onmouseout="this.style.boxShadow='none'; this.style.borderColor='rgb(191, 219, 254)';">
+                    <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; background: linear-gradient(90deg, #3B82F6 0%, #F97316 100%); color: white; border-radius: 6px; flex-shrink: 0; font-size: 0.7rem; font-weight: bold;">${ext.substring(0, 3)}</div>
+                    <div style="flex: 1; min-width: 0;">
+                        <div style="font-weight: 500; color: #1F2937; word-break: break-word;">${filename}</div>
+                        <div style="color: #6B7280; font-size: 0.875rem;">${fileSizeKB} KB</div>
+                    </div>
+                </div>
+                <button type="button" class="attachment-delete" onclick="deleteAttachment(${attachmentId}, ${isStaging ? 'true' : 'false'})" style="margin-left: 0.5rem;">
+                    <svg style="width: 20px; height: 20px;" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"></path>
+                    </svg>
+                </button>
+            `;
+            
+            attachmentsList.appendChild(attachmentItem);
+        }
+
+        function deleteAttachment(attachmentId, isStaging = false) {
+            if (isStaging) {
+                // Remove from staging array
+                const originalLength = stagingAttachments.length;
+                stagingAttachments = stagingAttachments.filter(a => a.id !== attachmentId);
+                
+                // Remove from DOM
+                const element = document.getElementById('attachment_' + attachmentId);
+                if (element) element.remove();
+                
+                // Show "no attachments" if list is empty
+                if (stagingAttachments.length === 0) {
+                    const attachmentsList = document.getElementById('attachmentsList');
+                    const noAttachmentsMsg = document.getElementById('noAttachmentsMsg');
+                    if (noAttachmentsMsg) {
+                        noAttachmentsMsg.style.display = 'block';
+                        // Re-add the no attachments message if it was removed
+                        if (attachmentsList && !document.getElementById('noAttachmentsMsg')) {
+                            attachmentsList.appendChild(noAttachmentsMsg);
+                        }
+                    }
+                }
+                
+                showNotification('File removed', 'success');
+            } else {
+                // Delete from database
+                fetch('manage_attachments.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: 'action=delete&attachment_id=' + attachmentId
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        const element = document.getElementById('attachment_' + attachmentId);
+                        if (element) element.remove();
+                        
+                        // Show "no attachments" if list is empty
+                        const attachmentsList = document.getElementById('attachmentsList');
+                        if (attachmentsList && attachmentsList.children.length === 1 && attachmentsList.children[0].id === 'noAttachmentsMsg') {
+                            document.getElementById('noAttachmentsMsg').style.display = 'block';
+                        }
+                        
+                        showNotification('File deleted successfully', 'success');
+                    } else {
+                        showNotification('Delete failed: ' + data.message, 'error');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    showNotification('Delete error', 'error');
+                });
+            }
+        }
+
+        function clearAttachmentsList() {
+            const attachmentsList = document.getElementById('attachmentsList');
+            const noAttachmentsMsg = document.getElementById('noAttachmentsMsg');
+            
+            if (attachmentsList) {
+                attachmentsList.innerHTML = '';
+            }
+            
+            if (noAttachmentsMsg) {
+                noAttachmentsMsg.style.display = 'block';
+                attachmentsList.appendChild(noAttachmentsMsg);
+            }
+            
+            stagingAttachments = [];
+        }
+
+        function loadArticleAttachments(articleId) {
+            const attachmentsList = document.getElementById('attachmentsList');
+            if (!attachmentsList) return;
+            
+            clearAttachmentsList();
+            
+            // Fetch existing attachments from database
+            fetch(`manage_attachments.php?article_id=${articleId}`)
+            .then(response => response.json())
+            .then(data => {
+                if (data.success && data.attachments && data.attachments.length > 0) {
+                    const noAttachmentsMsg = document.getElementById('noAttachmentsMsg');
+                    if (noAttachmentsMsg) noAttachmentsMsg.remove();
+                    
+                    currentArticleAttachments = {};
+                    data.attachments.forEach(attachment => {
+                        currentArticleAttachments[attachment.attachment_id] = attachment;
+                        displayAttachment(attachment.attachment_id, attachment.original_filename, attachment.file_size, false);
+                    });
+                }
+            })
+            .catch(error => {
+                console.error('Error loading attachments:', error);
             });
         }
 
@@ -1965,237 +2825,21 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
         // Define globally so modal.js can call it
         function initializeCategoryListener() {
             const categorySelect = document.getElementById('modal_category_id');
-            const subcategorySelect = document.getElementById('modal_category');
-
-            if (!categorySelect || !subcategorySelect) {
-                console.error('Category or subcategory select elements not found');
-                console.log('categorySelect:', categorySelect);
-                console.log('subcategorySelect:', subcategorySelect);
+            if (!categorySelect) {
+                console.error('Category select element not found');
                 return;
             }
-
-            console.log('Attaching category change listener');
-            
-            // Clone the category select to remove all old event listeners
-            const newCategorySelect = categorySelect.cloneNode(true);
-            categorySelect.parentNode.replaceChild(newCategorySelect, categorySelect);
-            
-            // Attach the new event listener to the cloned element
-            newCategorySelect.addEventListener('change', function() {
-                console.log('=== Category selection changed ===');
-                console.log('Selected value:', this.value);
-                console.log('Selected index:', this.selectedIndex);
-                
-                // Get the selected option
-                const selectedOption = this.options[this.selectedIndex];
-                console.log('Selected option object:', selectedOption);
-                
-                if (!selectedOption || selectedOption.value === '') {
-                    console.log('No valid option selected');
-                    subcategorySelect.innerHTML = '<option value="">Select Subcategory</option>';
-                    return;
-                }
-                
-                // Get category ID from data attribute
-                const categoryId = selectedOption.getAttribute('data-cat-id');
-                console.log('Extracted categoryId:', categoryId);
-                
-                if (!categoryId) {
-                    console.warn('No category ID found in data-cat-id');
-                    subcategorySelect.innerHTML = '<option value="">Select Subcategory</option>';
-                    return;
-                }
-
-                // Fetch subcategories for selected category
-                console.log('Fetching subcategories for categoryId:', categoryId);
-                
-                fetch(`get_subcategories.php?category_id=${encodeURIComponent(categoryId)}`)
-                    .then(response => {
-                        console.log('Fetch response status:', response.status);
-                        if (!response.ok) {
-                            throw new Error('HTTP error! status: ' + response.status);
-                        }
-                        return response.json();
-                    })
-                    .then(data => {
-                        console.log('Subcategories fetched successfully:', data);
-                        
-                        // Clear existing options except the first placeholder
-                        subcategorySelect.innerHTML = '<option value="">Select Subcategory</option>';
-                        
-                        if (data.success && Array.isArray(data.data) && data.data.length > 0) {
-                            console.log('Adding ' + data.data.length + ' subcategories to dropdown');
-                            
-                            data.data.forEach((subcat, index) => {
-                                const option = document.createElement('option');
-                                option.value = subcat.subcategory_id;
-                                option.textContent = subcat.subcategory_name;
-                                subcategorySelect.appendChild(option);
-                                console.log('Added subcategory ' + (index + 1) + ':', subcat.subcategory_name);
-                            });
-                            
-                            console.log('Finished adding all subcategories');
-                        } else {
-                            console.warn('No subcategories found or invalid data format');
-                            subcategorySelect.innerHTML = '<option value="">No subcategories available</option>';
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error fetching subcategories:', error);
-                        subcategorySelect.innerHTML = '<option value="">Error loading subcategories</option>';
-                    });
-            });
+            // No subcategory logic needed
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            console.log('Articles page DOMContentLoaded - initializing category listener');
-            
-            // Check if coming from a category/subcategory page
-            const urlParams = new URLSearchParams(window.location.search);
-            const filterCategory = urlParams.get('filter_category');
-            
-            if (filterCategory) {
-                console.log('Filter category from URL:', filterCategory);
-                // Set context with the subcategory name from URL
-                if (typeof setCategoryContext === 'function') {
-                    setCategoryContext(filterCategory, '');
-                }
-                
-                // IMPORTANT: We need to find which CATEGORY this SUBCATEGORY belongs to
-                // Then set the category dropdown to that category
-                // Then the change event will populate the subcategories dropdown
-                // Then we can set the subcategory to filterCategory
-                
-                // Fetch the category for this subcategory via AJAX
-                fetch(`get_subcategories.php?get_category_for_subcategory=${encodeURIComponent(filterCategory)}`)
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success && data.category_id) {
-                            console.log('Found category_id for subcategory:', data.category_id);
-                            // Store for later use in toggleCreateForm
-                            window.targetCategoryId = data.category_id;
-                            window.targetSubcategoryName = filterCategory;
-                        }
-                    })
-                    .catch(error => console.error('Error fetching category for subcategory:', error));
-            } else {
-                // Clear context if no filter_category parameter
-                if (typeof clearCategoryContext === 'function') {
-                    clearCategoryContext();
-                }
-            }
+            console.log('Articles page DOMContentLoaded - initializing');
             
             // Initialize the category listener
             initializeCategoryListener();
-
-            // Handle category context pre-population from category page
-            const originalToggleCreateForm = toggleCreateForm;
-            toggleCreateForm = function() {
-                originalToggleCreateForm();
-                
-                // Get fresh references after DOM operations
-                const categorySelect = document.getElementById('modal_category_id');
-                const subcategorySelect = document.getElementById('modal_category');
-                
-                // If we have a pre-selected category from the URL filter
-                if (window.targetCategoryId) {
-                    console.log('Using targetCategoryId:', window.targetCategoryId);
-                    console.log('Using targetSubcategoryName:', window.targetSubcategoryName);
-                    
-                    if (categorySelect) {
-                        // Find the option with matching data-cat-id
-                        const categoryOptions = Array.from(categorySelect.options);
-                        const matchingOption = categoryOptions.find(opt => 
-                            opt.getAttribute('data-cat-id') == window.targetCategoryId
-                        );
-                        
-                        if (matchingOption) {
-                            console.log('Found matching category option:', matchingOption.textContent);
-                            categorySelect.value = matchingOption.value;
-                            categorySelect.disabled = true;
-                            categorySelect.style.opacity = '0.6';
-                            categorySelect.style.pointerEvents = 'none';
-                            
-                            // Show note
-                            const categoryGroup = categorySelect.closest('.form-group');
-                            if (categoryGroup) {
-                                const existingNote = categoryGroup.querySelector('.category-note');
-                                if (!existingNote) {
-                                    const note = document.createElement('small');
-                                    note.className = 'category-note';
-                                    note.style.display = 'block';
-                                    note.style.marginTop = '0.5rem';
-                                    note.style.color = '#6B7280';
-                                    note.style.fontStyle = 'italic';
-                                    note.textContent = `📌 Category pre-selected: ${matchingOption.textContent}`;
-                                    categoryGroup.appendChild(note);
-                                }
-                            }
-                            
-                            // Trigger change to populate subcategories, then set subcategory
-                            console.log('Dispatching change event');
-                            categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
-                            
-                            // After a short delay, set the subcategory to the one from the URL
-                            setTimeout(() => {
-                                if (subcategorySelect && window.targetSubcategoryName) {
-                                    const subOptions = Array.from(subcategorySelect.options);
-                                    const matchingSubOption = subOptions.find(opt => 
-                                        opt.textContent.trim() === window.targetSubcategoryName.trim()
-                                    );
-                                    if (matchingSubOption) {
-                                        console.log('Setting subcategory to:', window.targetSubcategoryName);
-                                        subcategorySelect.value = matchingSubOption.value;
-                                    } else {
-                                        console.warn('Could not find matching subcategory:', window.targetSubcategoryName);
-                                    }
-                                }
-                            }, 500);
-                        } else {
-                            console.error('No matching category option found for categoryId:', window.targetCategoryId);
-                        }
-                    }
-                } else if (getCategoryContext && currentCategory) {
-                    // Legacy logic for other context scenarios
-                    if (categorySelect && categorySelect.style.display !== 'none') {
-                        console.log('Pre-populating category with:', currentCategory);
-                        categorySelect.value = currentCategory;
-                        categorySelect.disabled = true;
-                        categorySelect.style.opacity = '0.6';
-                        categorySelect.style.pointerEvents = 'none';
-                        
-                        // Show note
-                        const categoryGroup = categorySelect.closest('.form-group');
-                        if (categoryGroup) {
-                            const existingNote = categoryGroup.querySelector('.category-note');
-                            if (!existingNote) {
-                                const note = document.createElement('small');
-                                note.className = 'category-note';
-                                note.style.display = 'block';
-                                note.style.marginTop = '0.5rem';
-                                note.style.color = '#6B7280';
-                                note.style.fontStyle = 'italic';
-                                note.textContent = `📌 Category pre-selected: ${currentCategory}`;
-                                categoryGroup.appendChild(note);
-                            }
-                        }
-                        
-                        // Trigger change to populate subcategories
-                        console.log('Dispatching change event to populate subcategories');
-                        categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
-                    }
-                } else {
-                    // Re-enable category dropdown if it was disabled
-                    if (categorySelect) {
-                        console.log('Re-enabling category dropdown');
-                        categorySelect.disabled = false;
-                        categorySelect.style.opacity = '1';
-                        categorySelect.style.pointerEvents = 'auto';
-                        const note = categorySelect.closest('.form-group')?.querySelector('.category-note');
-                        if (note) note.remove();
-                    }
-                }
-            };
+            
+            // Initialize attachment handling
+            initializeAttachmentHandling();
         });
 
         // ===== DRAG AND DROP FUNCTIONALITY =====
@@ -2272,18 +2916,20 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
             // Get current filter parameters from URL
             const urlParams = new URLSearchParams(window.location.search);
             const filterMainCategory = urlParams.get('filter_main_category') || '';
-            const filterCategory = urlParams.get('filter_category') || '';
+            const search = urlParams.get('search') || '';
 
-            // Only proceed if both filters are present
-            if (!filterMainCategory || !filterCategory) {
-                showNotification('Error: Both category and subcategory filters are required', 'error');
-                console.error('Missing filter parameters:', { filterMainCategory, filterCategory });
-                return;
+            console.log('Saving article order for:', { articleIds, filterMainCategory, search });
+
+            // Build query parameters
+            let queryParams = '';
+            if (filterMainCategory) {
+                queryParams += '&filter_main_category=' + encodeURIComponent(filterMainCategory);
+            }
+            if (search) {
+                queryParams += '&search=' + encodeURIComponent(search);
             }
 
-            console.log('Saving article order for:', { articleIds, filterMainCategory, filterCategory });
-
-            fetch('update_article_order.php?filter_main_category=' + encodeURIComponent(filterMainCategory) + '&filter_category=' + encodeURIComponent(filterCategory), {
+            fetch('update_article_order.php?' + queryParams, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
@@ -2309,50 +2955,49 @@ $msg_type = isset($_GET['msg_type']) ? $_GET['msg_type'] : 'success';
                     }, 1000);
                 } else {
                     console.error('Save failed:', data.message);
+                    showNotification('Error: ' + data.message, 'error');
                 }
             })
             .catch(error => {
                 console.error('Error saving article order:', error);
+                showNotification('Error saving article order', 'error');
             });
         }
 
         // Initialize drag and drop when the page loads
         document.addEventListener('DOMContentLoaded', function() {
-            initializeDragAndDrop();
-            
-            // If a category is pre-selected from URL, load its subcategories
-            if (filterMainCategory && filterMainCategory.value) {
-                const categoryId = filterMainCategory.value;
-                const selectedSubcategory = filterCategory.dataset.selectedValue || '';
-                
-                fetch(`get_subcategories.php?category_id=${encodeURIComponent(categoryId)}`)
-                    .then(response => response.json())
-                    .then(data => {
-                        if (data.success && data.data) {
-                            // Clear current subcategories (keep the "All" option)
-                            const allOption = filterCategory.querySelector('option[value=""]');
-                            filterCategory.innerHTML = '';
-                            filterCategory.appendChild(allOption);
-                            
-                            // Add new subcategories
-                            data.data.forEach(sub => {
-                                const option = document.createElement('option');
-                                option.value = sub.subcategory_name;
-                                option.textContent = sub.subcategory_name;
-                                
-                                // If this subcategory is currently selected, mark it as selected
-                                if (selectedSubcategory && sub.subcategory_name === selectedSubcategory) {
-                                    option.selected = true;
-                                }
-                                filterCategory.appendChild(option);
-                            });
-                        }
-                    })
-                    .catch(error => {
-                        console.error('Error fetching subcategories:', error);
-                    });
-            }
+            console.log('DOMContentLoaded - Initializing drag and drop');
+            initializeDragAndDropWhenReady();
         });
+
+        // Also initialize on page load event
+        window.addEventListener('load', function() {
+            console.log('Window load - Initializing drag and drop');
+            initializeDragAndDropWhenReady();
+        });
+
+        // Function to safely initialize drag and drop
+        function initializeDragAndDropWhenReady() {
+            setTimeout(function() {
+                const rows = document.querySelectorAll('.draggable-row');
+                console.log('Found', rows.length, 'draggable rows');
+                
+                if (rows.length > 0) {
+                    // Remove previous listeners by cloning and replacing rows
+                    rows.forEach(row => {
+                        const clone = row.cloneNode(true);
+                        row.parentNode.replaceChild(clone, row);
+                    });
+
+                    // Now initialize drag and drop on fresh elements
+                    initializeDragAndDrop();
+                    console.log('Drag and drop initialized successfully');
+                } else {
+                    console.log('No draggable rows found - retrying in 100ms');
+                    setTimeout(initializeDragAndDropWhenReady, 100);
+                }
+            }, 100);
+        }
 
         // Reinitialize after filters are applied (via page reload handled automatically)
         // Or if dynamic updates are needed, call initializeDragAndDrop() after table updates

@@ -1,5 +1,5 @@
 <!-- Chatbot Widget -->
-<div id="chatbotWidget" class="fixed bottom-5 right-5 w-96 bg-white rounded-2xl shadow-2xl flex flex-col z-[9999] border border-gray-200" style="height: 600px;">
+<div id="chatbotWidget" class="fixed bottom-5 right-5 w-96 bg-white rounded-2xl shadow-2xl flex flex-col z-[9999] border border-gray-200 chatbot-hidden" style="height: 600px; display: none !important;">
     <!-- Header with Background Image -->
     <div class="relative h-32 bg-cover bg-center rounded-t-2xl overflow-hidden" style="background-image: url('chatbot-bg.png');">
         
@@ -202,7 +202,7 @@
     onclick="toggleChatbot()" 
     class="fixed bottom-5 right-5 w-14 h-14 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-full shadow-lg hover:shadow-xl transition flex items-center justify-center text-2xl z-[9999] chatbot-toggle-btn cursor-pointer"
     title="Open Chat"
-    style="pointer-events: auto;"
+    style="pointer-events: auto; display: flex !important;"
 >
     <i class="bi bi-chat-dots"></i>
     <span class="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-6 h-6 flex items-center justify-center" id="notificationBadge" style="display: none;">1</span>
@@ -217,22 +217,24 @@
 <style>
 /* Chatbot state management - highest specificity rules */
 
-/* Widget display state */
+/* Widget display state - HIDDEN BY DEFAULT */
 #chatbotWidget {
-    display: flex !important;
-    flex-direction: column !important;
-    visibility: visible !important;
-    opacity: 1 !important;
-}
-
-#chatbotWidget.chatbot-hidden {
     display: none !important;
+    flex-direction: column !important;
     visibility: hidden !important;
     opacity: 0 !important;
     pointer-events: none !important;
 }
 
-/* Toggle button state */
+/* SHOWN state - when not hidden */
+#chatbotWidget:not(.chatbot-hidden) {
+    display: flex !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    pointer-events: auto !important;
+}
+
+/* Toggle button state - SHOWN BY DEFAULT */
 #chatbotToggle {
     display: flex !important;
     visibility: visible !important;
@@ -240,6 +242,7 @@
     pointer-events: auto !important;
 }
 
+/* Toggle button HIDDEN state */
 #chatbotToggle.hidden {
     display: none !important;
     visibility: hidden !important;
@@ -414,26 +417,6 @@
     
     // Store in window object for later use
     window.__chatbotStartMinimized = shouldBeMinimized;
-    
-    // Get or create a style tag to apply immediately
-    let styleTag = document.querySelector('style[data-chatbot-init]');
-    if (!styleTag) {
-        styleTag = document.createElement('style');
-        styleTag.setAttribute('data-chatbot-init', 'true');
-        // Add priority to ensure styles override Tailwind
-        styleTag.textContent = `
-            #chatbotWidget {
-                display: ${shouldBeMinimized ? 'none' : 'flex'} !important;
-                flex-direction: column !important;
-                visibility: visible !important;
-            }
-            #chatbotToggle {
-                display: ${shouldBeMinimized ? 'flex' : 'none'} !important;
-                visibility: visible !important;
-            }
-        `;
-        document.head.insertBefore(styleTag, document.head.firstChild);
-    }
 })();
 </script>
 
@@ -459,10 +442,14 @@ function syncChatbotState() {
     
     if (isChatMinimized) {
         widget.classList.add('chatbot-hidden');
+        widget.style.display = 'none';
         toggleBtn.classList.remove('hidden');
+        toggleBtn.style.display = 'flex';
     } else {
         widget.classList.remove('chatbot-hidden');
+        widget.style.display = 'flex';
         toggleBtn.classList.add('hidden');
+        toggleBtn.style.display = 'none';
     }
 }
 
@@ -476,6 +463,21 @@ function escapeHtml(text) {
         "'": '&#039;'
     };
     return text.replace(/[&<>"']/g, m => map[m]);
+}
+
+// Navigate to article - closes chatbot and navigates with scroll anchor support
+function navigateToArticle(url) {
+    // Close the chatbot widget before navigating
+    if (typeof toggleChatbot === 'function') {
+        // Only close if currently open (not minimized)
+        if (!isChatMinimized) {
+            toggleChatbot();
+        }
+    }
+    
+    // Navigate to the URL with the anchor/hash
+    // The browser will automatically scroll to the element with that id
+    window.location.href = url;
 }
 
 // Load most liked FAQ articles on page load
@@ -707,17 +709,32 @@ async function sendChatMessageWithText(message) {
             removeLoadingIndicator();
             let formattedResponse = data.bot_response;
             
-            // Add source links if available
+            // Add source links if available - MATCHES widget.php IMPLEMENTATION
             if (data.data && data.data.sources && Array.isArray(data.data.sources) && data.data.sources.length > 0) {
                 formattedResponse += '\n\n---\n\n';
-                // Create HTML for sources with clickable links
+                // Create HTML for sources with clickable links  
                 let sourceHtml = '📚 <strong>Source:</strong><br>';
-                let source = data.data.sources[0];
-                sourceHtml += `• <a href="view_article.php?id=${source.article_id}" target="_blank" style="color: #2563eb; text-decoration: underline; cursor: pointer;">${escapeHtml(source.title)}</a> <span style="color: #666; font-size: 0.9em;">(${escapeHtml(source.category)})</span>`;
-                if (data.data.sources.length > 1) {
-                    sourceHtml += `<br><span style="color: #666; font-size: 0.85em;">Based on ${data.data.sources.length} relevant article(s)</span>`;
+                let source = data.data.sources[0];  // ONLY the first/best source
+                
+                // Handle both article_id and id fields
+                const articleId = source.article_id || source.id;
+                const sourceUrl = source.url ? source.url : `view_article.php?id=${articleId}`;
+                
+                // Display: Article Title > Section (as breadcrumb) - LIKE widget.php
+                let sourceText = '<strong>' + escapeHtml(source.title || 'Article') + '</strong>';
+                if (source.location && source.location !== source.title) {
+                    sourceText += ' &gt; ' + escapeHtml(source.location);  // Step/section title
                 }
-                sourceHtml += `<br><span style="color: #999; font-size: 0.85em;">👆 Click to see full details</span>`;
+                
+                // Create the link with navigation function - LIKE widget.php
+                sourceHtml += `<a href="javascript:void(0);" onclick="navigateToArticle('${sourceUrl}');" style="color: #2563eb; text-decoration: underline; cursor: pointer; font-weight: 500;">• ${sourceText}</a>`;
+                
+                // Show count of sources if multiple available
+                if (data.data.sources.length > 1) {
+                    sourceHtml += `<br><span style="color: #666; font-size: 0.85em;">Based on ${data.data.sources.length} relevant articles</span>`;
+                }
+                
+                sourceHtml += `<br><span style="color: #999; font-size: 0.85em;">👆 Click to read full article and details</span>`;
                 formattedResponse += sourceHtml;
             }
             
@@ -1087,9 +1104,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // Initialize chatbot
 window.addEventListener('load', function() {
-    // Sync the global state variable with saved localStorage
+    // Use the same logic as initialization: default to MINIMIZED (true)
     const savedState = localStorage.getItem('chatbot_minimized');
-    isChatMinimized = savedState === 'true';
+    isChatMinimized = savedState !== 'false';  // Default to true (minimized) if not explicitly 'false'
     
     // Sync the DOM with the state
     syncChatbotState();
@@ -1126,11 +1143,15 @@ window.toggleChatbot = function() {
     if (isChatMinimized) {
         // Closing the widget
         widget.classList.add('chatbot-hidden');
+        widget.style.display = 'none';
         toggleBtn.classList.remove('hidden');
+        toggleBtn.style.display = 'flex';
     } else {
         // Opening the widget
         widget.classList.remove('chatbot-hidden');
+        widget.style.display = 'flex';
         toggleBtn.classList.add('hidden');
+        toggleBtn.style.display = 'none';
         
         // Try to focus search input if it exists
         const searchInput = document.getElementById('userMessage');

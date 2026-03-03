@@ -18,13 +18,11 @@ if (empty($search) || strlen($search) < 1) {
 $search_escaped = $conn->real_escape_string($search);
 
 // Search across all articles in database (not just current page)
-$sql = "SELECT a.article_id, a.title, a.article_type, s.subcategory_name, c.category_name 
+$sql = "SELECT a.article_id, a.title, a.article_type, c.category_name 
         FROM ARTICLES a 
-        LEFT JOIN subcategories s ON a.subcategory_id = s.subcategory_id 
-        LEFT JOIN categories c ON s.category_id = c.category_id 
+        LEFT JOIN categories c ON a.category_id = c.category_id 
         WHERE a.title LIKE '%$search_escaped%' 
            OR a.content LIKE '%$search_escaped%'
-           OR s.subcategory_name LIKE '%$search_escaped%'
            OR c.category_name LIKE '%$search_escaped%'
            OR a.article_type LIKE '%$search_escaped%'
         ORDER BY a.title ASC
@@ -39,8 +37,7 @@ if ($result && $result->num_rows > 0) {
             'article_id' => $row['article_id'],
             'title' => $row['title'],
             'type' => $row['article_type'],
-            'category' => $row['category_name'],
-            'subcategory' => $row['subcategory_name']
+            'category' => $row['category_name']
         ];
     }
 }

@@ -14,23 +14,14 @@ if (isset($_GET['q'])) {
     SELECT DISTINCT 
         a.article_id as id,
         a.title,
-        a.category as category,
+        c.category_name as category,
         'article' as type
     FROM articles a
-    WHERE (a.title LIKE ? OR a.content LIKE ?)
+    LEFT JOIN categories c ON a.category_id = c.category_id
+    LEFT JOIN article_tags at ON a.article_id = at.article_id
+    LEFT JOIN tags t ON at.tag_id = t.tag_id
+    WHERE (a.title LIKE ? OR a.content LIKE ? OR LOWER(t.tag_name) LIKE LOWER(?))
     AND a.status = 'Published'
-    
-    UNION
-    
-    SELECT DISTINCT 
-        sc.subcategory_id as id,
-        sc.subcategory_name as title,
-        c.category_name as category,
-        'subcategory' as type
-    FROM subcategories sc
-    LEFT JOIN categories c ON sc.category_id = c.category_id
-    WHERE LOWER(sc.subcategory_name) LIKE LOWER(?)
-       OR LOWER(sc.description_) LIKE LOWER(?)
     
     UNION
     
@@ -49,7 +40,7 @@ if (isset($_GET['q'])) {
 $stmt = $conn->prepare($sql);
 if ($stmt) {
     $searchTerm = '%' . $query . '%';
-    $stmt->bind_param('ssssss', $searchTerm, $searchTerm, $searchTerm, $searchTerm, $searchTerm, $searchTerm);
+    $stmt->bind_param('sssss', $searchTerm, $searchTerm, $searchTerm, $searchTerm, $searchTerm);
     $stmt->execute();
     $result = $stmt->get_result();
 
@@ -65,11 +56,7 @@ if ($stmt) {
     exit;
 }
 
-// Redirect to login if not authenticated
-if (!$is_logged_in) {
-    header("Location: userlogin.php");
-    exit();
-}
+// Optional login - user data will be fetched if logged in, otherwise use defaults
 
 $user_avatar = null;
 $user_name = null;
@@ -243,29 +230,14 @@ searchInput.addEventListener('input', async function() {
                     </div>
                 `;
                 resultCount++;
-            } else if (item.type === 'subcategory') {
-                html += `
-                    <div class="p-4 border-b hover:bg-gray-50 cursor-pointer transition" onclick="window.location.href='subcategory_page.php?subcat_id=${item.id}'">
-                        <div class="flex items-center gap-2">
-                            <i class="bi bi-folder2 text-orange-500"></i>
-                            <div class="flex-1">
-                                <h4 class="font-semibold text-gray-800">${item.title}</h4>
-                                <span class="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded inline-block mt-1">
-                                    Subcategory • ${item.category}
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                `;
-                resultCount++;
             } else if (item.type === 'category') {
                 html += `
                     <div class="p-4 border-b hover:bg-gray-50 cursor-pointer transition" onclick="window.location.href='category_page.php?cat_id=${item.id}'">
                         <div class="flex items-center gap-2">
-                            <i class="bi bi-folder-fill text-green-500"></i>
+                            <i class="bi bi-folder-fill text-blue-500"></i>
                             <div class="flex-1">
                                 <h4 class="font-semibold text-gray-800">${item.title}</h4>
-                                <span class="text-xs bg-green-100 text-green-700 px-2 py-1 rounded inline-block mt-1">
+                                <span class="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded inline-block mt-1">
                                     Category
                                 </span>
                             </div>
@@ -276,7 +248,7 @@ searchInput.addEventListener('input', async function() {
             }
         }
         
-        // Show "See More" link only if there are more than 4 results
+        // see more link
         if (totalResults > maxResults) {
             html += `
                 <div class="p-4 bg-gray-50 hover:bg-gray-100 cursor-pointer transition text-center border-t">

@@ -3,6 +3,9 @@
 /* ============================================
    GLOBAL STYLES
    ============================================ */
+html {
+    zoom: 90%;
+}
 
 * {
     margin: 0;
@@ -49,9 +52,12 @@ body {
     display: flex;
     align-items: center;
     gap: 1rem;
-    margin-bottom: 2rem;
-    padding-bottom: 2rem;
-    border-bottom: 1px solid #E5E7EB;
+    margin-bottom: 1rem;
+    padding-bottom: 1rem;
+    border-bottom: 0.5px solid #E5E7EB;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 0.5px solid #E5E7EB;
 }
 
 .profile-picture {
@@ -205,6 +211,7 @@ body {
     margin-bottom: 2rem;
     align-items: center;
     flex-wrap: wrap;
+    justify-content: flex-start;
 }
 
 .search-container {
@@ -212,7 +219,8 @@ body {
     align-items: center;
     border-radius: 8px;
     padding: 0.5rem 1rem;
-    flex: 1;
+    flex: 0 1 auto;
+    margin-left: -15px;
     min-width: 250px;
     max-width: 400px;
 }
@@ -781,7 +789,7 @@ table tbody tr:hover {
 
 /* Dynamic height for step-by-step fields */
 #stepByStepFields {
-    min-height: 400px;
+    min-height: 600px;
     max-height: none;
     overflow-y: auto;
 }
@@ -789,7 +797,19 @@ table tbody tr:hover {
 #stepByStepFields #stepsContainer {
     flex: 1;
     overflow-y: auto;
-    max-height: calc(100vh - 400px);
+    max-height: calc(100vh - 300px);
+}
+
+/* Step Editor styling for better usability */
+.step-editor {
+    min-height: 280px !important;
+    overflow-y: auto !important;
+    margin-bottom: 1rem !important;
+}
+
+#introductionEditor {
+    min-height: 200px !important;
+    overflow-y: auto !important;
 }
 
 .article-type-fields .form-group label {
@@ -1314,7 +1334,8 @@ table tbody tr:hover {
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    padding: 4rem 3rem;
+    padding: 6rem 3rem;
+    min-height: 142.7vh;
 }
 
 .slideshow-container {
@@ -1471,7 +1492,8 @@ table tbody tr:hover {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 2rem;
+    padding: 3rem;
+    min-height: 141vh;
 }
 
 .login-form-container {
@@ -1514,7 +1536,7 @@ table tbody tr:hover {
 
 .login-form {
     background: white;
-    padding: 2rem;
+    padding: 3rem;
     border-radius: 12px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }

@@ -7,6 +7,139 @@ $article_types = [
     'simple_question' => 'Simple Question'
 ];
 
+// Function to truncate text to word boundary
+function truncateToWords($text, $limit = 200) {
+    if (strlen($text) <= $limit) {
+        return $text;
+    }
+    
+    $text = substr($text, 0, $limit);
+    $lastSpace = strrpos($text, ' ');
+    
+    if ($lastSpace === false) {
+        return $text . '';
+    }
+    
+    return substr($text, 0, $lastSpace) . '';
+}
+
+// Function to create regex pattern that matches word with or without 's' (singular/plural)
+function getSearchPattern($word) {
+    // Escape special regex characters
+    $escaped = preg_quote(trim($word), '/');
+    
+    // Match word with optional 's' at the end (singular or plural)
+    // "resignation" matches "resignation" or "resignations"
+    // "attendances" matches "attendance" or "attendances"
+    if (substr(strtolower(trim($word)), -1) === 's') {
+        // Ends with 's': resignation -> resignations?
+        return '/\b' . substr($escaped, 0, -1) . 's?\b/i';
+    } else {
+        // Doesn't end with 's': attend -> attends?
+        return '/\b' . $escaped . 's?\b/i';
+    }
+}
+
+// Function to create smart preview that shows the search term with context
+function getSmartPreview($text, $searchQuery, $limit = 200) {
+    if (empty($searchQuery) || empty($text)) {
+        return truncateToWords($text, $limit);
+    }
+    
+    // Split search query into individual words
+    $searchWords = array_filter(array_map('trim', explode(' ', $searchQuery)));
+    
+    if (empty($searchWords)) {
+        return truncateToWords($text, $limit);
+    }
+    
+    // Find the position of the first matching word (considering singular/plural)
+    $firstPos = false;
+    $matchedWord = '';
+    
+    foreach ($searchWords as $word) {
+        $pattern = getSearchPattern($word);
+        if (preg_match($pattern, $text, $matches, PREG_OFFSET_CAPTURE)) {
+            $pos = $matches[0][1];
+            if ($firstPos === false || $pos < $firstPos) {
+                $firstPos = $pos;
+                $matchedWord = $matches[0][0];
+            }
+        }
+    }
+    
+    if ($firstPos !== false) {
+        // Found a search term - extract context around it
+        $contextStart = max(0, $firstPos - 80);
+        $contextEnd = min(strlen($text), $firstPos + strlen($matchedWord) + 150);
+        
+        // Move start to the nearest space (word boundary) after the calculated position
+        if ($contextStart > 0) {
+            $spacePos = strpos($text, ' ', $contextStart);
+            if ($spacePos !== false && $spacePos < $firstPos) {
+                $contextStart = $spacePos + 1;
+            }
+        }
+        
+        // Move end to the nearest space (word boundary) before the calculated position
+        if ($contextEnd < strlen($text)) {
+            $lastSpacePos = strrpos(substr($text, 0, $contextEnd), ' ');
+            if ($lastSpacePos !== false && $lastSpacePos > $firstPos) {
+                $contextEnd = $lastSpacePos;
+            }
+        }
+        
+        $preview = substr($text, $contextStart, $contextEnd - $contextStart);
+        
+        // Trim any remaining spaces
+        $preview = trim($preview);
+        
+        // Add ellipsis if not at the beginning or end
+        if ($contextStart > 0) {
+            $preview = '...' . $preview;
+        }
+        if ($contextEnd < strlen($text)) {
+            $preview = $preview . '...';
+        }
+        
+        return $preview;
+    }
+    
+    // If search term not found, return regular truncated preview
+    return truncateToWords($text, $limit);
+}
+
+// Function to highlight search terms in text (bold matching words with singular/plural variants)
+function highlightSearchTerms($text, $searchQuery) {
+    if (empty($searchQuery) || empty($text)) {
+        return htmlspecialchars($text);
+    }
+    
+    $text = htmlspecialchars($text);
+    
+    // Split search query into individual words
+    $searchWords = array_filter(array_map('trim', explode(' ', $searchQuery)));
+    
+    if (empty($searchWords)) {
+        return $text;
+    }
+    
+    // Highlight each word individually with singular/plural variants
+    foreach ($searchWords as $word) {
+        // Get pattern that matches singular or plural form
+        $pattern = getSearchPattern($word);
+        
+        // Replace matching words with bold tags
+        $text = preg_replace(
+            $pattern,
+            '<strong class="bg-yellow-200 font-bold">$0</strong>',
+            $text
+        );
+    }
+    
+    return $text;
+}
+
 $query = isset($_GET['q']) ? trim($_GET['q']) : '';
 $articles = [];
 $categories = [];
@@ -21,27 +154,20 @@ if ($query !== '') {
             a.article_id,
             a.title,
             a.article_type,
-            a.category as category,
+            c.category_name as category,
             a.created_at,
             'article' as type
         FROM articles a
-        WHERE (a.title LIKE ? OR a.content LIKE ?)
+        LEFT JOIN categories c ON a.category_id = c.category_id
+        LEFT JOIN article_tags at ON a.article_id = at.article_id
+        LEFT JOIN tags t ON at.tag_id = t.tag_id
+        LEFT JOIN article_standard s ON a.article_id = s.article_id
+        LEFT JOIN article_steps st ON a.article_id = st.article_id
+        LEFT JOIN article_qa q ON a.article_id = q.article_id
+        WHERE (a.title LIKE ? OR a.content LIKE ? OR LOWER(t.tag_name) LIKE LOWER(?)
+               OR s.description LIKE ? OR st.step_title LIKE ? OR st.step_description LIKE ?
+               OR q.question LIKE ? OR q.answer LIKE ?)
            AND a.status = 'Published'
-        
-        UNION
-        
-        SELECT DISTINCT 
-            sc.subcategory_id as id,
-            NULL as article_id,
-            sc.subcategory_name as title,
-            NULL as article_type,
-            c.category_name as category,
-            NULL as created_at,
-            'subcategory' as type
-        FROM subcategories sc
-        LEFT JOIN categories c ON sc.category_id = c.category_id
-        WHERE LOWER(sc.subcategory_name) LIKE LOWER(?)
-           OR LOWER(sc.description_) LIKE LOWER(?)
         
         UNION
         
@@ -60,7 +186,7 @@ if ($query !== '') {
     
     $stmt = $conn->prepare($sql);
     if ($stmt) {
-        $stmt->bind_param('ssssss', $likeQuery, $likeQuery, $likeQuery, $likeQuery, $likeQuery, $likeQuery);
+        $stmt->bind_param('ssssssssss', $likeQuery, $likeQuery, $likeQuery, $likeQuery, $likeQuery, $likeQuery, $likeQuery, $likeQuery, $likeQuery, $likeQuery);
         $stmt->execute();
         $result = $stmt->get_result();
         
@@ -68,36 +194,128 @@ if ($query !== '') {
             if ($row['type'] === 'article') {
                 $preview = '';
                 
-                if ($row['article_type'] === 'standard') {
-                    $preview_stmt = $conn->prepare("SELECT description FROM article_standard WHERE article_id = ? LIMIT 1");
-                    $preview_stmt->bind_param('i', $row['article_id']);
-                    $preview_stmt->execute();
-                    $preview_result = $preview_stmt->get_result();
-                    if ($preview_result->num_rows > 0) {
-                        $preview_row = $preview_result->fetch_assoc();
-                        $preview = strip_tags(substr($preview_row['description'], 0, 150));
+                // Try to get preview from all possible content sources
+                $allContentSources = [];
+                
+                // Get all possible content for this article
+                // Main article content
+                $content_stmt = $conn->prepare("SELECT content FROM articles WHERE article_id = ? LIMIT 1");
+                if ($content_stmt) {
+                    $content_stmt->bind_param('i', $row['article_id']);
+                    $content_stmt->execute();
+                    $content_result = $content_stmt->get_result();
+                    if ($content_result->num_rows > 0) {
+                        $content_row = $content_result->fetch_assoc();
+                        if (!empty($content_row['content'])) {
+                            $cleanText = html_entity_decode(strip_tags($content_row['content']));
+                            $allContentSources[] = $cleanText;
+                        }
                     }
-                    $preview_stmt->close();
-                } elseif ($row['article_type'] === 'step_by_step') {
-                    $preview_stmt = $conn->prepare("SELECT step_title FROM article_steps WHERE article_id = ? ORDER BY step_number LIMIT 1");
-                    $preview_stmt->bind_param('i', $row['article_id']);
-                    $preview_stmt->execute();
-                    $preview_result = $preview_stmt->get_result();
-                    if ($preview_result->num_rows > 0) {
-                        $preview_row = $preview_result->fetch_assoc();
-                        $preview = strip_tags(substr($preview_row['step_title'], 0, 150));
+                    $content_stmt->close();
+                }
+                
+                // Standard article description
+                $standard_stmt = $conn->prepare("SELECT description FROM article_standard WHERE article_id = ? LIMIT 1");
+                if ($standard_stmt) {
+                    $standard_stmt->bind_param('i', $row['article_id']);
+                    $standard_stmt->execute();
+                    $standard_result = $standard_stmt->get_result();
+                    if ($standard_result->num_rows > 0) {
+                        $standard_row = $standard_result->fetch_assoc();
+                        if (!empty($standard_row['description'])) {
+                            $cleanText = html_entity_decode(strip_tags($standard_row['description']));
+                            $allContentSources[] = $cleanText;
+                        }
                     }
-                    $preview_stmt->close();
-                } elseif ($row['article_type'] === 'simple_question') {
-                    $preview_stmt = $conn->prepare("SELECT answer FROM article_qa WHERE article_id = ? LIMIT 1");
-                    $preview_stmt->bind_param('i', $row['article_id']);
-                    $preview_stmt->execute();
-                    $preview_result = $preview_stmt->get_result();
-                    if ($preview_result->num_rows > 0) {
-                        $preview_row = $preview_result->fetch_assoc();
-                        $preview = strip_tags(substr($preview_row['answer'], 0, 150));
+                    $standard_stmt->close();
+                }
+                
+                // Step by step introduction
+                $intro_stmt = $conn->prepare("SELECT introduction FROM articles WHERE article_id = ? LIMIT 1");
+                if ($intro_stmt) {
+                    $intro_stmt->bind_param('i', $row['article_id']);
+                    $intro_stmt->execute();
+                    $intro_result = $intro_stmt->get_result();
+                    if ($intro_result->num_rows > 0) {
+                        $intro_row = $intro_result->fetch_assoc();
+                        if (!empty($intro_row['introduction'])) {
+                            $cleanText = html_entity_decode(strip_tags($intro_row['introduction']));
+                            $allContentSources[] = $cleanText;
+                        }
                     }
-                    $preview_stmt->close();
+                    $intro_stmt->close();
+                }
+                
+                // Step titles and descriptions
+                $steps_stmt = $conn->prepare("SELECT step_title, step_description FROM article_steps WHERE article_id = ? ORDER BY step_number LIMIT 10");
+                if ($steps_stmt) {
+                    $steps_stmt->bind_param('i', $row['article_id']);
+                    $steps_stmt->execute();
+                    $steps_result = $steps_stmt->get_result();
+                    while ($step_row = $steps_result->fetch_assoc()) {
+                        if (!empty($step_row['step_title'])) {
+                            $allContentSources[] = html_entity_decode(strip_tags($step_row['step_title']));
+                        }
+                        if (!empty($step_row['step_description'])) {
+                            $allContentSources[] = html_entity_decode(strip_tags($step_row['step_description']));
+                        }
+                    }
+                    $steps_stmt->close();
+                }
+                
+                // Q&A questions and answers
+                $qa_stmt = $conn->prepare("SELECT question, answer FROM article_qa WHERE article_id = ? LIMIT 10");
+                if ($qa_stmt) {
+                    $qa_stmt->bind_param('i', $row['article_id']);
+                    $qa_stmt->execute();
+                    $qa_result = $qa_stmt->get_result();
+                    while ($qa_row = $qa_result->fetch_assoc()) {
+                        if (!empty($qa_row['question'])) {
+                            $allContentSources[] = html_entity_decode(strip_tags($qa_row['question']));
+                        }
+                        if (!empty($qa_row['answer'])) {
+                            $allContentSources[] = html_entity_decode(strip_tags($qa_row['answer']));
+                        }
+                    }
+                    $qa_stmt->close();
+                }
+                
+                // Find the first content source that contains the search term
+                $searchWords = array_filter(array_map('trim', explode(' ', $query)));
+                $foundPreview = false;
+                
+                foreach ($allContentSources as $content) {
+                    // Check if any search word is in this content
+                    foreach ($searchWords as $word) {
+                        if (stripos($content, $word) !== false) {
+                            $preview = getSmartPreview($content, $query, 200);
+                            $foundPreview = true;
+                            break 2; // Break both loops
+                        }
+                    }
+                }
+                
+                // If no specific match found, use the first available content
+                if (!$foundPreview && !empty($allContentSources)) {
+                    $preview = getSmartPreview($allContentSources[0], $query, 200);
+                }
+                
+                // Fetch tags for this article
+                $tags = [];
+                $tags_stmt = $conn->prepare("
+                    SELECT t.tag_id, t.tag_name 
+                    FROM tags t 
+                    INNER JOIN article_tags at ON t.tag_id = at.tag_id 
+                    WHERE at.article_id = ?
+                ");
+                if ($tags_stmt) {
+                    $tags_stmt->bind_param('i', $row['article_id']);
+                    $tags_stmt->execute();
+                    $tags_result = $tags_stmt->get_result();
+                    while ($tag_row = $tags_result->fetch_assoc()) {
+                        $tags[] = $tag_row['tag_name'];
+                    }
+                    $tags_stmt->close();
                 }
                 
                 $articles[] = [
@@ -106,35 +324,30 @@ if ($query !== '') {
                     'preview' => $preview,
                     'category' => $row['category'] ?? 'Uncategorized',
                     'created_at' => $row['created_at'],
-                    'type' => $row['article_type']
-                ];
-            } elseif ($row['type'] === 'subcategory') {
-                $subcategories[] = [
-                    'subcategory_id' => $row['id'],
-                    'subcategory_name' => $row['title'],
-                    'description_' => $row['category']
+                    'type' => $row['article_type'],
+                    'tags' => $tags
                 ];
             } elseif ($row['type'] === 'category') {
                 $categories[] = [
                     'category_id' => $row['id'],
                     'category_name' => $row['title'],
                     'description_' => $row['category'],
-                    'subcategory_count' => 0 // Will be updated below
+                    'article_count' => 0 // Will be updated below
                 ];
             }
         }
         $stmt->close();
     }
     
-    // Fetch subcategory counts for categories
+    // Fetch article counts for categories
     foreach ($categories as &$category) {
-        $count_stmt = $conn->prepare("SELECT COUNT(*) as count FROM subcategories WHERE category_id = ?");
+        $count_stmt = $conn->prepare("SELECT COUNT(*) as count FROM articles WHERE category_id = ? AND status = 'Published'");
         if ($count_stmt) {
             $count_stmt->bind_param('i', $category['category_id']);
             $count_stmt->execute();
             $count_result = $count_stmt->get_result();
             $count_row = $count_result->fetch_assoc();
-            $category['subcategory_count'] = $count_row['count'] ?? 0;
+            $category['article_count'] = $count_row['count'] ?? 0;
             $count_stmt->close();
         }
     }
@@ -192,7 +405,7 @@ $articles = array_values($unique_articles);
         <div class="flex flex-row justify-between items-center gap-2 md:gap-4 md:px-10 md:pr-10 mb-2">
             <!-- Article Count -->
             <div class="text-xs md:text-sm text-gray-600 font-medium whitespace-nowrap md:pl-0" id="articleCount">
-           Show  <?= count($articles) + count($categories) + count($subcategories) ?> Results
+           Show  <?= count($articles) + count($categories) ?> Results
             </div>
 
             <!-- Search & Filter -->
@@ -216,7 +429,6 @@ $articles = array_values($unique_articles);
                     <div id="articleTypeDropdown" class="absolute hidden top-full right-0 mt-2 bg-white border border-gray-200 rounded-lg shadow-lg z-50 w-40 md:min-w-[200px] overflow-hidden">
                         <button type="button" class="article-type-filter w-full text-left px-4 py-2 hover:bg-blue-50 text-gray-700 text-sm" data-type="">All Results</button>
                         <button type="button" class="article-type-filter w-full text-left px-4 py-2 hover:bg-blue-50 text-gray-700 text-sm" data-type="article">Articles</button>
-                        <button type="button" class="article-type-filter w-full text-left px-4 py-2 hover:bg-blue-50 text-gray-700 text-sm" data-type="subcategory">Subcategories</button>
                         <button type="button" class="article-type-filter w-full text-left px-4 py-2 hover:bg-blue-50 text-gray-700 text-sm" data-type="category">Categories</button>
                     </div>
                 </div>
@@ -243,13 +455,8 @@ $articles = array_values($unique_articles);
                             <!-- Row 1: Title with Badges -->
                             <div class="flex flex-col md:flex-row md:justify-between md:items-start gap-2 mb-2">
                                 <!-- Title -->
-                                <h3 class="font-bold text-[#2c3e50] text-sm md:text-base break-words flex-1"><?= htmlspecialchars($article['title']) ?></h3>
+                                <h3 class="font-bold text-[#2c3e50] text-sm md:text-base break-words flex-1"><?= highlightSearchTerms($article['title'], $query) ?></h3>
                                  <div class="flex justify-end mt-2 gap-1 sm:gap-2">
-                                <!-- Type Badge -->
-                                <span class="bg-purple-100 text-purple-700 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full text-xs font-medium whitespace-nowrap">
-                                    <?= htmlspecialchars($article_types[$article['type']] ?? 'Unknown') ?>
-                                </span>
-                                
                                 <!-- Category -->
                                 <span class="bg-blue-100 text-blue-700 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-full text-xs font-medium whitespace-nowrap">
                                     <?= htmlspecialchars($article['category']) ?>
@@ -259,32 +466,19 @@ $articles = array_values($unique_articles);
                             
                             
                             <!-- Row 3: Description -->
-                            <p class="text-gray-600 text-xs md:text-sm line-clamp-2 mb-0"><?= htmlspecialchars($article['preview']) ?>
+                            <p class="text-gray-600 text-xs md:text-sm line-clamp-2 mb-0"><?= highlightSearchTerms($article['preview'], $query) ?>
                                 <a href="view_article.php?id=<?= $article['article_id'] ?>" class="text-blue-600 hover:text-blue-800 font-medium ml-1">read more...</a>
                             </p>
                         </div>
                         
-                        <!-- date -->
-                        <div class="flex justify-end mt-2">
-                            <span class="text-gray-500 text-xs whitespace-nowrap">
+                        <!-- Date Row Only (Tags Hidden) -->
+                        <div class="flex justify-between items-center mt-3 pt-2 border-t border-gray-200">
+                            <!-- Date Column -->
+                            <span class="text-gray-500 text-xs whitespace-nowrap ml-2">
                                 <?= date('M d, Y', strtotime($article['created_at'])) ?>
                             </span>
                         </div>
                     </div>
-                <?php endforeach; ?>
-                
-                <?php foreach ($subcategories as $subcat): ?>
-                    <a href="subcategory_page.php?subcat_id=<?= htmlspecialchars($subcat['subcategory_id']) ?>" 
-                       class="subcategory-card bg-white rounded-lg p-3 md:p-5 hover:shadow-md hover:-translate-y-0.5 transition-all" 
-                       data-type="subcategory">
-                        <div class="flex items-start gap-2 md:gap-3">
-                            <i class="bi bi-folder-check text-lg md:text-xl text-orange-500 mt-0.5 flex-shrink-0"></i>
-                            <div class="flex-1 min-w-0">
-                                <h3 class="font-bold text-[#2c3e50] mb-1 text-sm md:text-base break-words"><?= htmlspecialchars($subcat['subcategory_name']) ?></h3>
-                                <p class="text-xs md:text-sm text-gray-600 line-clamp-2"><?= htmlspecialchars($subcat['description_']) ?></p>
-                            </div>
-                        </div>
-                    </a>
                 <?php endforeach; ?>
                 
                 <?php foreach ($categories as $cat): ?>
@@ -294,13 +488,13 @@ $articles = array_values($unique_articles);
                         <div class="flex items-start gap-2 md:gap-3">
                             <i class="bi bi-folder text-lg md:text-xl text-blue-500 mt-0.5 flex-shrink-0"></i>
                             <div class="flex-1 min-w-0">
-                                <h3 class="font-bold text-[#2c3e50] mb-1 text-sm md:text-base break-words"><?= htmlspecialchars($cat['category_name']) ?></h3>
+                                <h3 class="font-bold text-[#2c3e50] mb-1 text-sm md:text-base break-words"><?= highlightSearchTerms($cat['category_name'], $query) ?></h3>
                                 <p class="text-xs md:text-sm text-gray-600">
-                                    View <?= $cat['subcategory_count'] ?> 
-                                    <?php if ($cat['subcategory_count'] == 0 || $cat['subcategory_count'] == 1): ?>
-                                        subcategory
+                                    View <?= $cat['article_count'] ?> 
+                                    <?php if ($cat['article_count'] == 0 || $cat['article_count'] == 1): ?>
+                                        article
                                     <?php else: ?>
-                                        subcategories
+                                        articles
                                     <?php endif; ?>
                                 </p>
                             </div>

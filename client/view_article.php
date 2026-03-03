@@ -5,6 +5,28 @@ if (session_status() === PHP_SESSION_NONE) {
 }
 
 include "connect.php";
+
+// Helper function to convert numbers to roman numerals
+function toRomanNumeral($num) {
+    $romanNumerals = array(
+        1000 => 'M', 900 => 'CM', 500 => 'D', 400 => 'CD',
+        100 => 'C', 90 => 'XC', 50 => 'L', 40 => 'XL',
+        10 => 'X', 9 => 'IX', 5 => 'V', 4 => 'IV', 1 => 'I'
+    );
+    
+    $num = intval($num);
+    $result = '';
+    
+    foreach ($romanNumerals as $value => $numeral) {
+        while ($num >= $value) {
+            $result .= $numeral;
+            $num -= $value;
+        }
+    }
+    
+    return $result;
+}
+
 // Check if user is logged in
 $is_logged_in = isset($_SESSION['client_id']) && !empty($_SESSION['client_id']);
 
@@ -21,7 +43,7 @@ $subcategory_name = '';
 
 if ($article_id > 0) {
     $sql = "
-        SELECT a.article_id, a.title, a.article_type, a.created_at, a.article_image, a.admin_id, a.introduction, a.subcategory_id, a.status
+        SELECT a.article_id, a.title, a.article_type, a.created_at, a.article_image, a.admin_id, a.introduction, a.category_id, a.status
         FROM articles a
         WHERE a.article_id = ?";
     
@@ -75,25 +97,23 @@ if ($article_id > 0) {
             }
         }
         
-        // Get subcategory and category names for breadcrumb
-        $subcat_stmt = $conn->prepare("
-            SELECT s.subcategory_name, s.category_id, c.category_name 
-            FROM subcategories s
-            LEFT JOIN categories c ON s.category_id = c.category_id
-            WHERE s.subcategory_id = ?
+        // Get category name for breadcrumb
+        $cat_stmt = $conn->prepare("
+            SELECT c.category_id, c.category_name 
+            FROM categories c
+            WHERE c.category_id = ?
         ");
-        if ($subcat_stmt) {
-            $subcat_stmt->bind_param('i', $article['subcategory_id']);
-            $subcat_stmt->execute();
-            $subcat_result = $subcat_stmt->get_result();
-            if ($subcat_result->num_rows > 0) {
-                $subcat_row = $subcat_result->fetch_assoc();
-                $article['category'] = $subcat_row['subcategory_name'];
-                $article['category_id'] = $subcat_row['category_id'];
-                $category_name = $subcat_row['category_name'];
-                $subcategory_name = $subcat_row['subcategory_name'];
+        if ($cat_stmt) {
+            $cat_stmt->bind_param('i', $article['category_id']);
+            $cat_stmt->execute();
+            $cat_result = $cat_stmt->get_result();
+            if ($cat_result->num_rows > 0) {
+                $cat_row = $cat_result->fetch_assoc();
+                $article['category'] = $cat_row['category_name'];
+                $article['category_id'] = $cat_row['category_id'];
+                $category_name = $cat_row['category_name'];
             }
-            $subcat_stmt->close();
+            $cat_stmt->close();
         }
         
         if ($article['article_type'] === 'standard') {
@@ -141,12 +161,61 @@ if ($article_id > 0) {
             $qa_stmt->close();
         }
         
-       // Fetch related articles based on the same subcategory
-        if (!empty($article['subcategory_id'])) {
+       // Fetch related articles based on the same category OR same tags
+        $article_tag_ids = [];
+        
+        // First, get all tags for the current article
+        if ($article_id > 0) {
+            $tags_stmt = $conn->prepare("
+                SELECT t.tag_id 
+                FROM tags t 
+                INNER JOIN article_tags at ON t.tag_id = at.tag_id 
+                WHERE at.article_id = ?
+            ");
+            if ($tags_stmt !== false) {
+                $tags_stmt->bind_param('i', $article_id);
+                $tags_stmt->execute();
+                $tags_result = $tags_stmt->get_result();
+                while ($tag_row = $tags_result->fetch_assoc()) {
+                    $article_tag_ids[] = $tag_row['tag_id'];
+                }
+                $tags_stmt->close();
+            }
+        }
+        
+        // Fetch related articles: same category OR same tags
+        if (!empty($article['category_id']) || !empty($article_tag_ids)) {
             $related_sql = "
-                SELECT a.article_id, a.title FROM articles a
-                WHERE a.subcategory_id = ?
-                AND a.article_id != ?";
+                SELECT DISTINCT a.article_id, a.title 
+                FROM articles a
+                WHERE a.article_id != ?
+                AND (";
+            
+            $params = [$article_id];
+            $param_types = 'i';
+            
+            // Add category condition
+            if (!empty($article['category_id'])) {
+                $related_sql .= "a.category_id = ?";
+                $params[] = $article['category_id'];
+                $param_types .= 'i';
+            }
+            
+            // Add tags condition
+            if (!empty($article_tag_ids)) {
+                if (!empty($article['category_id'])) {
+                    $related_sql .= " OR ";
+                }
+                $related_sql .= "a.article_id IN (
+                    SELECT DISTINCT at.article_id 
+                    FROM article_tags at 
+                    WHERE at.tag_id IN (" . implode(',', array_fill(0, count($article_tag_ids), '?')) . ")
+                )";
+                $params = array_merge($params, $article_tag_ids);
+                $param_types .= str_repeat('i', count($article_tag_ids));
+            }
+            
+            $related_sql .= ")";
             
             // Only filter by published status if NOT in admin preview mode
             if (!$is_admin_preview) {
@@ -156,7 +225,7 @@ if ($article_id > 0) {
             
             $related_stmt = $conn->prepare($related_sql);
             if ($related_stmt !== false) {
-                $related_stmt->bind_param('ii', $article['subcategory_id'], $article_id);
+                $related_stmt->bind_param($param_types, ...$params);
                 $related_stmt->execute();
                 $related_result = $related_stmt->get_result();
                 while ($related_row = $related_result->fetch_assoc()) {
@@ -192,23 +261,127 @@ if (empty($article)) {
 <?php
 // Handle feedback submission
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['is_helpful'])) {
-    $is_helpful = intval($_POST['is_helpful']);
+    // Set JSON header immediately for AJAX requests
+    if (isset($_POST['ajax'])) {
+        header('Content-Type: application/json');
+    }
     
-    if ($is_helpful === 0 || $is_helpful === 1) {
-        $feedback_sql = "INSERT INTO article_feedback (article_id, is_helpful) 
-                        VALUES (?, ?)";
-        $feedback_stmt = $conn->prepare($feedback_sql);
-        if ($feedback_stmt) {
-            $feedback_stmt->bind_param('ii', $article_id, $is_helpful);
-            $feedback_stmt->execute();
-            $feedback_stmt->close();
-            
-            // Return JSON response for AJAX
+    $is_helpful = intval($_POST['is_helpful']);
+    $visitor_token = isset($_POST['visitor_token']) ? trim($_POST['visitor_token']) : '';
+    $feedback_article_id = isset($_POST['article_id']) ? intval($_POST['article_id']) : $article_id;
+    
+    // Debug logging
+    error_log("Feedback handler - Article ID: " . $feedback_article_id . ", Token: " . substr($visitor_token, 0, 20) . ", Rating: " . $is_helpful);
+    
+    // Validate article_id
+    if ($feedback_article_id <= 0) {
+        if (isset($_POST['ajax'])) {
+            echo json_encode(['success' => false, 'error' => 'Invalid article ID']);
+            exit;
+        }
+    }
+    
+    // Validate rating is between 1-5
+    if ($is_helpful < 1 || $is_helpful > 5) {
+        if (isset($_POST['ajax'])) {
+            echo json_encode(['success' => false, 'error' => 'Invalid rating']);
+            exit;
+        }
+    }
+    
+    // Validate token
+    if (empty($visitor_token)) {
+        if (isset($_POST['ajax'])) {
+            echo json_encode(['success' => false, 'error' => 'Invalid request']);
+            exit;
+        }
+    } else {
+        // Check if this visitor has already rated this article
+        $check_sql = "SELECT rating_id FROM article_feedback WHERE article_id = ? AND visitor_token = ?";
+        $check_stmt = $conn->prepare($check_sql);
+        if (!$check_stmt) {
+            error_log("Prepare error: " . $conn->error);
             if (isset($_POST['ajax'])) {
-                echo json_encode(['success' => true, 'message' => 'Feedback saved']);
+                echo json_encode(['success' => false, 'error' => 'Database error: ' . $conn->error]);
                 exit;
             }
         }
+        
+        $check_stmt->bind_param('is', $feedback_article_id, $visitor_token);
+        if (!$check_stmt->execute()) {
+            error_log("Execute error: " . $check_stmt->error);
+            if (isset($_POST['ajax'])) {
+                echo json_encode(['success' => false, 'error' => 'Database error: ' . $check_stmt->error]);
+                exit;
+            }
+        }
+        
+        $check_result = $check_stmt->get_result();
+        $is_update = $check_result->num_rows > 0;
+        
+        if ($is_update) {
+            // Update existing rating
+            $update_sql = "UPDATE article_feedback SET is_helpful = ? WHERE article_id = ? AND visitor_token = ?";
+            $update_stmt = $conn->prepare($update_sql);
+            if (!$update_stmt) {
+                error_log("Update prepare error: " . $conn->error);
+                if (isset($_POST['ajax'])) {
+                    echo json_encode(['success' => false, 'error' => 'Database error: ' . $conn->error]);
+                    exit;
+                }
+            }
+            
+            $update_stmt->bind_param('iis', $is_helpful, $feedback_article_id, $visitor_token);
+            if ($update_stmt->execute()) {
+                error_log("Feedback updated successfully");
+                $update_stmt->close();
+                
+                // Return JSON response for AJAX
+                if (isset($_POST['ajax'])) {
+                    echo json_encode(['success' => true, 'message' => 'Thank you for updating your rating!', 'isUpdate' => true]);
+                    exit;
+                }
+            } else {
+                error_log("Execute update error: " . $update_stmt->error);
+                $update_stmt->close();
+                if (isset($_POST['ajax'])) {
+                    echo json_encode(['success' => false, 'error' => 'Failed to update feedback: ' . $update_stmt->error]);
+                    exit;
+                }
+            }
+        } else {
+            // This is a new rating, insert it
+            $feedback_sql = "INSERT INTO article_feedback (article_id, is_helpful, visitor_token) 
+                            VALUES (?, ?, ?)";
+            $feedback_stmt = $conn->prepare($feedback_sql);
+            if (!$feedback_stmt) {
+                error_log("Insert prepare error: " . $conn->error);
+                if (isset($_POST['ajax'])) {
+                    echo json_encode(['success' => false, 'error' => 'Database error: ' . $conn->error]);
+                    exit;
+                }
+            }
+            
+            $feedback_stmt->bind_param('iis', $feedback_article_id, $is_helpful, $visitor_token);
+            if ($feedback_stmt->execute()) {
+                error_log("Feedback inserted successfully");
+                $feedback_stmt->close();
+                
+                // Return JSON response for AJAX
+                if (isset($_POST['ajax'])) {
+                    echo json_encode(['success' => true, 'message' => 'Thank you for your rating!', 'isUpdate' => false]);
+                    exit;
+                }
+            } else {
+                error_log("Execute insert error: " . $feedback_stmt->error);
+                $feedback_stmt->close();
+                if (isset($_POST['ajax'])) {
+                    echo json_encode(['success' => false, 'error' => 'Failed to save feedback: ' . $feedback_stmt->error]);
+                    exit;
+                }
+            }
+        }
+        $check_stmt->close();
     }
 }
 
@@ -228,15 +401,13 @@ if ($is_logged_in && $article_id > 0) {
     }
 }
 
-// Fetch feedback counts
+// Fetch feedback counts and average rating
 $feedback_sql = "SELECT 
-    SUM(CASE WHEN is_helpful = 1 THEN 1 ELSE 0 END) as helpful_count,
-    SUM(CASE WHEN is_helpful = 0 THEN 1 ELSE 0 END) as unhelpful_count,
+    AVG(CAST(is_helpful as DECIMAL(3,2))) as average_rating,
     COUNT(*) as total_feedback
     FROM article_feedback WHERE article_id = ?";
 $feedback_stmt = $conn->prepare($feedback_sql);
-$helpful_count = 0;
-$unhelpful_count = 0;
+$average_rating = 0;
 $total_feedback = 0;
 if ($feedback_stmt) {
     $feedback_stmt->bind_param('i', $article_id);
@@ -244,8 +415,7 @@ if ($feedback_stmt) {
     $feedback_result = $feedback_stmt->get_result();
     if ($feedback_result->num_rows > 0) {
         $feedback_data = $feedback_result->fetch_assoc();
-        $helpful_count = intval($feedback_data['helpful_count'] ?? 0);
-        $unhelpful_count = intval($feedback_data['unhelpful_count'] ?? 0);
+        $average_rating = floatval($feedback_data['average_rating'] ?? 0);
         $total_feedback = intval($feedback_data['total_feedback'] ?? 0);
     }
     $feedback_stmt->close();
@@ -255,8 +425,7 @@ if ($feedback_stmt) {
 if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
     header('Content-Type: application/json');
     echo json_encode([
-        'helpful_count' => $helpful_count,
-        'unhelpful_count' => $unhelpful_count,
+        'average_rating' => round($average_rating, 1),
         'total_feedback' => $total_feedback
     ]);
     exit;
@@ -274,6 +443,47 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.0/dist/quill.snow.css">
     <style>
+        /* Toast Notification Styles */
+        #ratingToast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 16px 24px;
+            border-radius: 8px;
+            color: white;
+            z-index: 10001;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            opacity: 0;
+            transform: translateX(400px);
+            transition: all 0.4s ease-in-out;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            font-size: 14px;
+            max-width: 400px;
+        }
+        
+        #ratingToast.show {
+            opacity: 1;
+            transform: translateX(0);
+        }
+        
+        #ratingToast.success {
+            background: #10b981;
+        }
+        
+        #ratingToast.error {
+            background: #ef4444;
+        }
+        
+        #ratingToast.info {
+            background: #3b82f6;
+        }
+        
+        #ratingToast i {
+            font-size: 18px;
+        }
+        
         /* Quill Editor Display Styles */
         .ql-editor {
             padding: 0 !important;
@@ -518,8 +728,7 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
             <?php
                 $breadcrumbs = [
                     ['label' => 'Home', 'url' => 'index.php'],
-                    ['label' => htmlspecialchars($category_name), 'url' => 'category_page.php?cat_id=' . ($article['category_id'] ?? '')],
-                    ['label' => htmlspecialchars($subcategory_name), 'url' => 'subcategory_page.php?subcat_id=' . ($article['subcategory_id'] ?? '')]
+                    ['label' => htmlspecialchars($category_name), 'url' => 'category_page.php?cat_id=' . ($article['category_id'] ?? '')]
                 ];
                 include 'breadcrumb.php';
                 ?>
@@ -562,7 +771,7 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
             <div class="flex gap-8 items-start lg:items-start flex-col lg:flex-row">
                 <!-- Main Content -->
                 <div class="flex-1 min-w-0">
-                        <div class="text-gray-700 leading-relaxed text-base sm:text-base md:text-base" style="line-height: 1.8; color: #333;">
+                        <div class="ql-editor text-gray-700 leading-relaxed text-base sm:text-base md:text-base" style="line-height: 1.8; color: #333;">
                             <?= $article['introduction'] ?>
                         </div>
                     </div>
@@ -648,7 +857,7 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
                                 <!-- Introduction for Step-by-Step (First Row) -->
                                 <?php if (!empty($article['introduction'])): ?>
                                     <div id="article-introduction" class="mb-6 sm:mb-8 pb-6 sm:pb-8 border-b border-gray-200">
-                                        <div class="text-gray-700 leading-relaxed text-base sm:text-base" style="line-height: 1.8; color: #333;">
+                                        <div class="ql-editor text-gray-700 leading-relaxed text-base sm:text-base" style="line-height: 1.8; color: #333;">
                                             <?= $article['introduction'] ?>
                                         </div>
                                     </div>
@@ -656,13 +865,9 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
                                   <?php foreach ($steps as $step): ?>
                                     <!-- Step Title -->
                                     <div>
-                                        <div class="flex items-center gap-2 mb-2">
-                                            <span class="inline-block px-2 sm:px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs sm:text-sm font-bold">
-                                                Step <?= intval($step['step_number']) ?>
-                                            </span>
-                                        </div>
+                                    
                                         <h3 class="text-lg sm:text-xl font-bold text-[#2c3e50] mb-3 sm:mb-4" id="step-<?= $step['step_id'] ?>">
-                                            <?= htmlspecialchars($step['step_title']) ?>
+                                            <?= toRomanNumeral($step['step_number']) ?>. <?= htmlspecialchars($step['step_title']) ?>
                                         </h3>
 
                                         <!-- Step Content - Single Column Layout -->
@@ -677,10 +882,6 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
                                                 <div class="border-2 border-gray-300 rounded-lg p-2 sm:p-3 md:p-4 bg-gray-50">
                                                     <img src="<?= htmlspecialchars('/FAQ/admin/uploads/articles/' . $step['step_image']) ?>" alt="<?= htmlspecialchars($step['step_title']) ?>" class="w-full rounded-md object-cover cursor-pointer hover:opacity-90 transition-opacity" onclick="openImageModal(this.src, this.alt)" onerror="this.src='/FAQ/assets/img/placeholder.png">
                                                 </div>
-                                            <?php else: ?>
-                                                <div class="border-2 border-gray-300 rounded-lg p-4 bg-gray-100 flex items-center justify-center h-64">
-                                                    <span class="text-gray-500 text-center">No image available</span>
-                                                </div>
                                             <?php endif; ?>
                                         </div>
                                     </div>
@@ -693,6 +894,54 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
                             </div>
                         <?php endif; ?>
                     </div>
+                    
+                    <!-- Attachments Section -->
+                    <?php 
+                    // Fetch attachments for this article
+                    $attachments_sql = "SELECT attachment_id, original_filename, file_size FROM article_attachments WHERE article_id = ? ORDER BY uploaded_at DESC";
+                    $attachments_stmt = $conn->prepare($attachments_sql);
+                    if ($attachments_stmt) {
+                        $attachments_stmt->bind_param('i', $article_id);
+                        $attachments_stmt->execute();
+                        $attachments_result = $attachments_stmt->get_result();
+                        
+                        if ($attachments_result->num_rows > 0):
+                    ?>
+                    <div class="mt-10 pt-8 border-t border-gray-200">
+                        <h3 style="font-size: 1.25rem; font-weight: 700; color: #1F2937; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 0.75rem;">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" style="color: #3B82F6;">
+                                <path d="M9 12H15M9 16H15M17 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V7L17 3Z" fill="currentColor"/>
+                            </svg>
+                            Resources & Attachments
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <?php while ($attachment = $attachments_result->fetch_assoc()): 
+                                $ext = strtoupper(pathinfo($attachment['original_filename'], PATHINFO_EXTENSION));
+                                $fileSizeKB = round($attachment['file_size'] / 1024, 2);
+                            ?>
+                            <a href="../admin/download_article_attachment.php?id=<?= $attachment['attachment_id'] ?>" 
+                               class="flex items-center gap-3 p-3 sm:p-4 bg-gradient-to-r from-blue-50 to-orange-50 border border-blue-200 rounded-lg hover:shadow-md hover:border-blue-300 transition-all duration-200">
+                                <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; background: linear-gradient(90deg, #3B82F6 0%, #F97316 100%); color: white; border-radius: 6px; font-size: 0.7rem; font-weight: bold; flex-shrink: 0;">
+                                    <?= substr($ext, 0, 3) ?>
+                                </div>
+                                <div class="flex-1 min-w-0">
+                                    <div class="font-500 text-gray-800 text-sm sm:text-base truncate"><?= htmlspecialchars($attachment['original_filename']) ?></div>
+                                    <div class="text-gray-600 text-xs sm:text-sm"><?= $fileSizeKB ?> KB</div>
+                                </div>
+                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-blue-500 flex-shrink-0">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                    <polyline points="7 10 12 15 17 10"></polyline>
+                                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                                </svg>
+                            </a>
+                            <?php endwhile; ?>
+                        </div>
+                    </div>
+                    <?php 
+                        endif;
+                        $attachments_stmt->close();
+                    }
+                    ?>
                 </div>
 
                   <!-- Sticky Sidebar -->
@@ -713,7 +962,7 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
                                 
                                 <?php foreach ($steps as $step): ?>
                                     <a href="#step-<?= $step['step_id'] ?>" class="toc-link text-sm text-blue-600 hover:text-blue-800 transition-colors">
-                                        <?= htmlspecialchars($step['step_title']) ?>
+                                        <?= toRomanNumeral($step['step_number']) ?>. <?= htmlspecialchars($step['step_title']) ?>
                                     </a>
                                 <?php endforeach; ?>
                             </nav>
@@ -763,21 +1012,28 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
             <div class="flex gap-4 md:gap-8 items-start flex-col lg:flex-row">
                 <!-- Feedback Column -->
                 <div class="flex-1 w-full min-w-0 bg-white rounded-lg p-4 sm:p-5 md:p-6">
-                    <div class="flex items-center gap-2 sm:gap-3 md:gap-4 flex-wrap">
-                        <span class="text-sm sm:text-base text-gray-700 font-medium w-full sm:w-auto mb-2 sm:mb-0 pl-0 lg:pl-8">Was this article helpful?</span>
-                        <button id="feedbackHelpful" class="feedback-btn text-xl sm:text-2xl transition-all border-2 border-gray-300 rounded-lg p-2 bg-gray-50 w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center <?= $user_feedback === 1 ? 'text-green-500' : 'text-gray-400 hover:text-green-400' ?>" data-feedback="1" title="This was helpful">
-                            <i class="bi bi-hand-thumbs-up"></i>
-                        </button>
-                        <button id="feedbackUnhelpful" class="feedback-btn text-xl sm:text-2xl transition-all border-2 border-gray-300 rounded-lg p-2 bg-gray-50 w-10 h-10 sm:w-12 sm:h-12 flex items-center justify-center <?= $user_feedback === 0 ? 'text-red-500' : 'text-gray-400 hover:text-red-400' ?>" data-feedback="0" title="This was not helpful">
-                            <i class="bi bi-hand-thumbs-down"></i>
-                        </button>
-                        <span class="text-xs sm:text-sm text-gray-600 w-full sm:w-auto sm:ml-auto mt-2 sm:mt-0" id="feedbackText">
-                            <?php if ($total_feedback > 0): ?>
-                                <?= htmlspecialchars($helpful_count) ?> out of <?= htmlspecialchars($total_feedback) ?> found this helpful
-                            <?php else: ?>
-                                0 out of 0 found this helpful
-                            <?php endif; ?>
-                        </span>
+                    <div class="flex items-center gap-2 sm:gap-3 md:gap-4 flex-wrap flex-col sm:flex-row">
+                        <span class="text-sm sm:text-base text-gray-700 font-medium w-full sm:w-auto">How would you rate this article?</span>
+                        
+                        <!-- 5 Star Rating -->
+                        <div id="starRating" class="flex gap-1 sm:gap-2">
+                            <?php for ($i = 1; $i <= 5; $i++): ?>
+                                <button class="feedback-star text-2xl sm:text-3xl transition-all hover:scale-110" data-rating="<?= $i ?>" title="Rate <?= $i ?> stars">
+                                    <i class="bi bi-star text-gray-300"></i>
+                                </button>
+                            <?php endfor; ?>
+                        </div>
+                        
+                        <!-- Rating Display -->
+                        <div class="flex items-center gap-1 sm:gap-2 ml-auto">
+                            <span id="ratingText" class="text-sm sm:text-base font-semibold text-blue-600">
+                                <?php if ($total_feedback > 0): ?>
+                                    <?= round($average_rating, 1) ?>/5 (<?= $total_feedback ?> rate<?= $total_feedback !== 1 ? 's' : '' ?>)
+                                <?php else: ?>
+                                    No ratings yet
+                                <?php endif; ?>
+                            </span>
+                        </div>
                     </div>
                 </div>
 
@@ -835,9 +1091,9 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
                 window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(url)}`, '_blank', 'width=600,height=400');
             } else if (platform === 'copy') {
                 navigator.clipboard.writeText(url).then(() => {
-                    alert('Link copied to clipboard!');
+                    showRatingToast('📋 Link copied to clipboard!', 'success', 2500);
                 }).catch(() => {
-                    alert('Failed to copy link');
+                    showRatingToast('Failed to copy link', 'error', 2500);
                 });
             }
         }
@@ -920,80 +1176,209 @@ if (isset($_GET['get_feedback']) && $_GET['get_feedback'] === 'true') {
             }
         });
 
-        document.addEventListener('DOMContentLoaded', function() {
-        const feedbackBtns = document.querySelectorAll('.feedback-btn');
-        const isLoggedIn = <?= isset($_SESSION['client_id']) && !empty($_SESSION['client_id']) ? 'true' : 'false' ?>;
+    // Global rating variables
+    let visitorToken = localStorage.getItem('visitor_token');
+    let starBtns = null;
+    let articleId = <?= $article_id ?>;
+    let userRatings = {};
+    let currentRating = 0;
+    let hoverRating = 0;
+    
+    function updateStarDisplay(rating, isHover) {
+        if (!starBtns || starBtns.length === 0) return;
         
-        feedbackBtns.forEach(btn => {
-            btn.addEventListener('click', function() {
-                if (!isLoggedIn) {
-                    alert('Please login to provide feedback');
-                    window.location.href = 'login.php';
-                    return;
-                }
-                
-                const feedback = this.getAttribute('data-feedback');
-                submitFeedback(feedback);
+        starBtns.forEach(btn => {
+            const btnRating = parseInt(btn.getAttribute('data-rating'));
+            const icon = btn.querySelector('i');
+            
+            if (btnRating <= rating) {
+                icon.classList.remove('bi-star');
+                icon.classList.add('bi-star-fill');
+                icon.style.color = isHover ? '#FFC107' : '#FFD700';
+            } else {
+                icon.classList.add('bi-star');
+                icon.classList.remove('bi-star-fill');
+                icon.style.color = '#D3D3D3';
+            }
+        });
+    }
+    
+    document.addEventListener('DOMContentLoaded', function() {
+        // Initialize visitor token
+        if (!visitorToken) {
+            visitorToken = 'visitor_' + Math.random().toString(36).substr(2, 9) + '_' + Date.now();
+            localStorage.setItem('visitor_token', visitorToken);
+        }
+        
+        starBtns = document.querySelectorAll('.feedback-star');
+        
+        // Only proceed if star buttons exist
+        if (starBtns.length === 0) {
+            console.log('No star buttons found');
+            return;
+        }
+        
+        // Track user ratings to know if they already voted and can edit
+        userRatings = JSON.parse(localStorage.getItem('user_ratings') || '{}');
+        currentRating = userRatings[articleId] || 0;
+        
+        starBtns.forEach(btn => {
+            const rating = parseInt(btn.getAttribute('data-rating'));
+            
+            btn.addEventListener('mouseenter', function() {
+                hoverRating = rating;
+                updateStarDisplay(rating, true);
+            });
+            
+            btn.addEventListener('mouseleave', function() {
+                hoverRating = 0;
+                updateStarDisplay(currentRating, false);
+            });
+            
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                submitRating(rating, visitorToken);
             });
         });
+        
+        // Show current rating if already voted
+        if (currentRating > 0) {
+            updateStarDisplay(currentRating, false);
+        }
     });
     
-    function submitFeedback(feedback) {
+    function submitRating(rating, visitorToken) {
+        console.log('submitRating called - Article ID:', articleId, 'Rating:', rating, 'Token:', visitorToken);
+        
+        if (!articleId || articleId <= 0) {
+            console.error('Invalid article ID:', articleId);
+            showRatingToast('Error: Invalid article ID. Please refresh the page.', 'error', 4000);
+            return;
+        }
+        
+        if (rating < 1 || rating > 5) {
+            console.error('Invalid rating:', rating);
+            showRatingToast('Error: Invalid rating.', 'error', 4000);
+            return;
+        }
+        
         const formData = new FormData();
-        formData.append('is_helpful', feedback);
-        formData.append('ajax', true);
+        formData.append('is_helpful', rating);
+        formData.append('visitor_token', visitorToken);
+        formData.append('article_id', articleId);
+        formData.append('ajax', 'true');
+        
+        console.log('Sending rating with data:', { articleId, rating, token: visitorToken });
         
         fetch('<?= $_SERVER['REQUEST_URI'] ?>', {
             method: 'POST',
             body: formData
         })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                // Update button states
-                const helpfulBtn = document.getElementById('feedbackHelpful');
-                const unhelpfulBtn = document.getElementById('feedbackUnhelpful');
+        .then(response => {
+            console.log('Response received - Status:', response.status, 'ContentType:', response.headers.get('content-type'));
+            
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status + ': ' + response.statusText);
+            }
+            
+            // Get response as text first to debug
+            return response.text().then(text => {
+                console.log('Raw response text length:', text.length, 'First 200 chars:', text.substring(0, 200));
                 
-                // Remove all color classes and reset hover states
-                helpfulBtn.classList.remove('text-green-500', 'text-gray-400');
-                unhelpfulBtn.classList.remove('text-red-500', 'text-gray-400');
-                
-                // Add appropriate classes based on feedback
-                if (feedback == 1) {
-                    helpfulBtn.classList.add('text-green-500');
-                    helpfulBtn.classList.remove('hover:text-green-400');
-                    unhelpfulBtn.classList.add('text-gray-400');
-                    unhelpfulBtn.classList.add('hover:text-red-400');
-                } else {
-                    unhelpfulBtn.classList.add('text-red-500');
-                    unhelpfulBtn.classList.remove('hover:text-red-400');
-                    helpfulBtn.classList.add('text-gray-400');
-                    helpfulBtn.classList.add('hover:text-green-400');
+                if (!text) {
+                    throw new Error('Empty response from server');
                 }
                 
-                // Optionally fetch updated feedback counts from server
-                fetchUpdatedFeedbackCounts();
+                try {
+                    return JSON.parse(text);
+                } catch (e) {
+                    console.error('JSON parse error:', e);
+                    throw new Error('Invalid JSON response: ' + text.substring(0, 150));
+                }
+            });
+        })
+        .then(data => {
+            console.log('Parsed response data:', data);
+            
+            if (data.success) {
+                // UPDATE STARS IMMEDIATELY
+                currentRating = rating;
+                updateStarDisplay(rating, false);
+                
+                // Store user's rating for this article
+                userRatings = JSON.parse(localStorage.getItem('user_ratings') || '{}');
+                userRatings[articleId] = rating;
+                localStorage.setItem('user_ratings', JSON.stringify(userRatings));
+                
+                // Show success message
+                const message = data.isUpdate ? ' Rating updated successfully!' : 'Thank you for your rating!';
+                showRatingToast(message, 'success', 3000);
+                
+                // Refresh average rating display (asynchronously, doesn't block star update)
+                fetch('<?= $_SERVER['REQUEST_URI'] ?>?get_feedback=true')
+                    .then(response => response.json())
+                    .then(data => {
+                        const ratingText = document.getElementById('ratingText');
+                        if (ratingText) {
+                            if (data.total_feedback > 0) {
+                                ratingText.textContent = data.average_rating.toFixed(1) + '/5 (' + data.total_feedback + ' rate' + (data.total_feedback !== 1 ? 's' : '') + ')';
+                            }
+                        }
+                    })
+                    .catch(err => console.log('Could not update rating:', err));
+            } else {
+                showRatingToast('Error: ' + (data.error || 'Failed to submit rating'), 'error', 4000);
             }
         })
-        .catch(error => console.error('Error:', error));
-    }
-    
-    function fetchUpdatedFeedbackCounts() {
-        const articleId = <?= $article_id ?>;
-        fetch(`view_article.php?id=${articleId}&get_feedback=true`)
-            .then(response => response.json())
-            .then(data => {
-                const feedbackText = document.getElementById('feedbackText');
-                if (data.helpful_count !== undefined && data.total_feedback !== undefined) {
-                    feedbackText.textContent = `${data.helpful_count} out of ${data.total_feedback} found this helpful`;
-                }
-            })
-            .catch(error => console.log('Could not update feedback counts'));
+        .catch(error => {
+            console.error('Rating submission error:', error);
+            console.error('Error message:', error.message);
+            showRatingToast('Error submitting rating: ' + error.message, 'error', 4000);
+        });
     }
     </script>
 
+    <!-- Rating Toast Notification -->
+    <div id="ratingToast" class="hidden">
+        <i class="bi bi-check-circle"></i>
+        <span id="ratingToastMessage">Thank you for your rating!</span>
+    </div>
+
     <!-- Include Chatbot Widget -->
     <?php include 'chatbot_widget.php'; ?>
+
+    <script>
+    function showRatingToast(message, type = 'success', duration = 3000) {
+        const toast = document.getElementById('ratingToast');
+        const toastMessage = document.getElementById('ratingToastMessage');
+        const icon = toast.querySelector('i');
+        
+        if (toast && toastMessage) {
+            toastMessage.textContent = message;
+            
+            // Update icon based on type
+            icon.className = 'bi ';
+            if (type === 'success') {
+                icon.classList.add('bi-check-circle');
+            } else if (type === 'error') {
+                icon.classList.add('bi-exclamation-circle');
+            } else {
+                icon.classList.add('bi-info-circle');
+            }
+            
+            // Update styling
+            toast.className = '';
+            toast.classList.add(type, 'show');
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => {
+                    toast.className = 'hidden';
+                }, 400);
+            }, duration);
+        }
+    }
+    </script>
 
 </body>
 </html>

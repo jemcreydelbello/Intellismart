@@ -18,9 +18,9 @@ try {
     $title = $_POST['title'] ?? '';
     $category_id = isset($_POST['category_id']) ? intval($_POST['category_id']) : 0;
     $category = $_POST['category'] ?? '';
-    $subcategory_id = isset($_POST['subcategory_id']) ? intval($_POST['subcategory_id']) : 0;
+    // $subcategory_id removed
     $type = $_POST['type'] ?? 'standard';
-    $status = $_POST['status'] ?? 'Publish';  // Default status is 'Publish' (draft)
+    $status = 'Publish';  // Default status is 'Publish' (draft) - will be changed via toggle button
     $author_id = $_SESSION['admin_id']; // Set admin_id to current logged-in admin
     
     // If category_id was provided, look up the category name
@@ -39,26 +39,11 @@ try {
         exit();
     }
     
-    // If subcategory_id wasn't sent, try to look it up from the subcategory_name
-    if ($subcategory_id <= 0 && !empty($category)) {
-        $lookup_sql = "SELECT subcategory_id FROM subcategories WHERE subcategory_name = ?";
-        $lookup_stmt = $conn->prepare($lookup_sql);
-        if ($lookup_stmt) {
-            $lookup_stmt->bind_param('s', $category);
-            $lookup_stmt->execute();
-            $lookup_result = $lookup_stmt->get_result();
-            if ($lookup_result && $lookup_result->num_rows > 0) {
-                $lookup_row = $lookup_result->fetch_assoc();
-                $subcategory_id = intval($lookup_row['subcategory_id']);
-            }
-            $lookup_stmt->close();
-        }
-    }
+    // Subcategory logic removed
     
     $title = $conn->real_escape_string($title);
     $category = $conn->real_escape_string($category);
     $type = $conn->real_escape_string($type);
-    $status = $conn->real_escape_string($status);  // Escape status
     
     // Handle file uploads for step-by-step articles - collect all step images
     $article_images = [];
@@ -220,19 +205,19 @@ try {
     if ($article_image_filename) {
         $article_image_escaped = $conn->real_escape_string($article_image_filename);
         if ($type === 'step_by_step' && !empty($introduction)) {
-            $sql = "INSERT INTO ARTICLES (title, content, category, admin_id, article_type, article_image, article_date, subcategory_id, introduction, status) 
-                    VALUES ('$title', '$content', '$category', $author_id, '$type', '$article_image_escaped', NOW(), $subcategory_id, '$introduction_escaped', '$status')";
+            $sql = "INSERT INTO articles (title, content, category_id, article_image, article_date, article_type, introduction, status, admin_id) 
+                VALUES ('$title', '$content', $category_id, '$article_image_escaped', NOW(), '$type', '$introduction_escaped', '$status', $author_id)";
         } else {
-            $sql = "INSERT INTO ARTICLES (title, content, category, admin_id, article_type, article_image, article_date, subcategory_id, status) 
-                    VALUES ('$title', '$content', '$category', $author_id, '$type', '$article_image_escaped', NOW(), $subcategory_id, '$status')";
+            $sql = "INSERT INTO articles (title, content, category_id, article_image, article_date, article_type, introduction, status, admin_id) 
+                VALUES ('$title', '$content', $category_id, '$article_image_escaped', NOW(), '$type', NULL, '$status', $author_id)";
         }
     } else {
         if ($type === 'step_by_step' && !empty($introduction)) {
-            $sql = "INSERT INTO ARTICLES (title, content, category, admin_id, article_type, article_date, subcategory_id, introduction, status) 
-                    VALUES ('$title', '$content', '$category', $author_id, '$type', NOW(), $subcategory_id, '$introduction_escaped', '$status')";
+            $sql = "INSERT INTO articles (title, content, category_id, article_image, article_date, article_type, introduction, status, admin_id) 
+                VALUES ('$title', '$content', $category_id, NULL, NOW(), '$type', '$introduction_escaped', '$status', $author_id)";
         } else {
-            $sql = "INSERT INTO ARTICLES (title, content, category, admin_id, article_type, article_date, subcategory_id, status) 
-                    VALUES ('$title', '$content', '$category', $author_id, '$type', NOW(), $subcategory_id, '$status')";
+            $sql = "INSERT INTO articles (title, content, category_id, article_image, article_date, article_type, introduction, status, admin_id) 
+                VALUES ('$title', '$content', $category_id, NULL, NOW(), '$type', NULL, '$status', $author_id)";
         }
     }
     
@@ -243,6 +228,31 @@ try {
         $log_sql = "INSERT INTO ACTIVITY_LOGS (admin_id, action_, entity_type, entity_id, new_value) 
                     VALUES ($admin_id, 'CREATE', 'Article', $article_id, '$title_escaped')";
         $conn->query($log_sql);
+        
+        // Handle staged attachments for new article
+        if (!empty($_POST['staged_attachments'])) {
+            $staged_attachments = json_decode($_POST['staged_attachments'], true);
+            if (is_array($staged_attachments)) {
+                foreach ($staged_attachments as $attachment) {
+                    if (isset($attachment['filename'], $attachment['original_filename'], $attachment['file_size'], $attachment['file_type'])) {
+                        $filename = $attachment['filename'];
+                        $orig_name = $attachment['original_filename'];
+                        $file_size = intval($attachment['file_size']);
+                        $file_type = $attachment['file_type'];
+                        
+                        // Insert attachment record for this article
+                        $attach_sql = "INSERT INTO article_attachments (article_id, filename, original_filename, file_size, file_type, uploaded_at) 
+                                      VALUES (?, ?, ?, ?, ?, NOW())";
+                        $attach_stmt = $conn->prepare($attach_sql);
+                        if ($attach_stmt) {
+                            $attach_stmt->bind_param('issis', $article_id, $filename, $orig_name, $file_size, $file_type);
+                            $attach_stmt->execute();
+                            $attach_stmt->close();
+                        }
+                    }
+                }
+            }
+        }
         
         // Insert into type-specific tables
         if ($type === 'simple_question') {
@@ -295,9 +305,8 @@ try {
             $tag_ids = $_POST['tags'];
             $tags = array_filter(array_map('intval', explode(',', $tag_ids)));
             
-            // Validate max 3 tags
-            if (count($tags) <= 3 && !empty($tags)) {
-                // Insert article-tag mappings for each selected tag_id
+            // Insert article-tag mappings for each selected tag_id (no limit)
+            if (!empty($tags)) {
                 foreach ($tags as $tag_id) {
                     $insert_sql = "INSERT INTO article_tags (article_id, tag_id) VALUES (?, ?)";
                     $stmt = $conn->prepare($insert_sql);

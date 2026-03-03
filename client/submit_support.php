@@ -4,34 +4,14 @@ require_once "connect.php";
 
 $is_logged_in = isset($_SESSION['client_id']) && !empty($_SESSION['client_id']);
 
-// Redirect to login if not authenticated
-if (!$is_logged_in) {
-    header("Location: userlogin.php");
-    exit();
-}
+// Optional login - users can submit support tickets without logging in
 
 $user_avatar = null;
-$user_name = null;
-$user_email = null;
+$user_name = isset($_SESSION['client_name']) ? $_SESSION['client_name'] : null;
+$user_email = isset($_SESSION['client_email']) ? $_SESSION['client_email'] : null;
 
-// Fetch user data if logged in
 if ($is_logged_in) {
-    $user_sql = "SELECT user_name, email, avatar FROM GOOGLE_OAUTH_USERS WHERE oauth_id = ?";
-    $user_stmt = $conn->prepare($user_sql);
-    $user_stmt->bind_param('i', $_SESSION['client_id']);
-    $user_stmt->execute();
-    $user_result = $user_stmt->get_result();
-    
-    if ($user_result && $user_result->num_rows > 0) {
-        $user_data = $user_result->fetch_assoc();
-        $user_avatar = $user_data['avatar'];
-        $user_name = $user_data['user_name'];
-        $user_email = $user_data['email'];
-        $_SESSION['client_picture'] = $user_avatar;
-        $_SESSION['client_name'] = $user_name;
-        $_SESSION['client_email'] = $user_email;
-    }
-    $user_stmt->close();
+    $user_avatar = isset($_SESSION['client_picture']) ? $_SESSION['client_picture'] : null;
 }
 
 $categories = [];
@@ -58,6 +38,10 @@ if ($result) {
 </head>
 <body class="bg-gray-50">
 
+<!-- Success and Error Messages - Fixed Position Upper Right -->
+<div id="submitTicketSuccess" class="hidden fixed top-4 right-4 bg-green-500 text-white px-4 sm:px-6 py-3 sm:py-4 rounded-lg text-xs sm:text-sm font-medium shadow-lg z-[9999] max-w-xs sm:max-w-sm animate-slide-in"></div>
+<div id="submitTicketError" class="hidden fixed top-4 right-4 bg-red-500 text-white px-4 sm:px-6 py-3 sm:py-4 rounded-lg text-xs sm:text-sm font-medium shadow-lg z-[9999] max-w-xs sm:max-w-sm animate-slide-in"></div>
+
 <?php include "navbar.php"; ?>
 
 <!-- Header Section with Background -->
@@ -73,10 +57,19 @@ if ($result) {
     </section>
 </div>
 
-<!-- Submit Ticket Form Section -->
+<!-- Tabs Section -->
 <section class="bg-white py-8 sm:py-12 md:py-16 lg:py-20">
-    <div class="px-4 sm:px-6 md:px-8 lg:px-12 max-w-4xl mx-auto">
-        <div class="bg-white rounded-lg shadow-lg p-4 sm:p-6 md:p-8">
+    <div class="px-4 sm:px-6 md:px-8 lg:px-12 max-w-5xl mx-auto">
+        <!-- Tab Navigation -->
+        <div class="flex gap-2 sm:gap-4 border-b border-gray-200 mb-6 sm:mb-8">
+            <button onclick="switchTab('form')" class="tab-button active px-4 sm:px-6 py-3 sm:py-4 font-semibold text-sm sm:text-base border-b-2 border-blue-600 text-blue-600 transition-colors whitespace-nowrap" data-tab="form">
+                <i class="bi bi-pencil-square mr-2"></i> Submit Ticket
+            </button>
+        </div>
+
+        <!-- Tab Content: Form -->
+        <div id="tab-form" class="tab-content block">
+            <div class="bg-white rounded-lg shadow-lg p-4 sm:p-6 md:p-8">
             <form id="ticketForm" class="space-y-4 sm:space-y-5 md:space-y-6">
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5 md:gap-6">
                     <!-- Full Name -->
@@ -129,70 +122,126 @@ if ($result) {
                     <div class="attachmentError text-red-600 text-xs hidden"></div>
                 </div>
 
-                <!-- Success Message -->
-                <div id="submitTicketSuccess" class="hidden bg-green-500 text-white px-3 sm:px-4 py-2 sm:py-3 rounded-lg text-xs sm:text-sm font-medium text-center"></div>
-
-                <!-- Error Message -->
-                <div id="submitTicketError" class="hidden bg-red-500 text-white px-3 sm:px-4 py-2 sm:py-3 rounded-lg text-xs sm:text-sm font-medium text-center"></div>
-
                 <!-- Action Buttons -->
                 <div class="flex flex-col sm:flex-row gap-2 sm:gap-3 pt-4 sm:pt-6 border-t border-gray-200">
                     <button type="submit" id="submitTicketBtn" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 sm:py-3 px-3 sm:px-4 rounded-lg transition-colors text-sm sm:text-base">Submit Ticket</button>
                     <button type="reset" class="flex-1 bg-gray-100 hover:bg-gray-200 text-gray-800 font-semibold py-2 sm:py-3 px-3 sm:px-4 rounded-lg transition-colors text-sm sm:text-base">Clear</button>
                 </div>
             </form>
+            </div>
         </div>
     </div>
 </section>
 
 <script>
-const ticketForm = document.getElementById('ticketForm');
+    // Form submission
+    const ticketForm = document.getElementById('ticketForm');
+    if (ticketForm) {
+        ticketForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
 
-if (ticketForm) {
-    ticketForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
+            const formData = new FormData(ticketForm);
+            const submitBtn = document.getElementById('submitTicketBtn');
+            
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Submitting...';
 
-        const formData = new FormData(ticketForm);
-        const submitBtn = document.getElementById('submitTicketBtn');
-        
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Submitting...';
+            try {
+                const res = await fetch('submit_ticket.php', {
+                    method: 'POST',
+                    body: formData
+                });
 
-        try {
-            const res = await fetch('submit_ticket.php', {
-                method: 'POST',
-                body: formData
-            });
+                const data = await res.json();
 
-            const data = await res.json();
-
-            if (data.success) {
-                const successMsg = document.getElementById('submitTicketSuccess');
-                successMsg.textContent = `Ticket submitted successfully! Ticket Number: ${data.ticket_number}`;
-                successMsg.classList.remove('hidden');
-                
-                ticketForm.reset();
-                
-                setTimeout(() => {
-                    window.location.href = 'index.php';
-                }, 2000);
-            } else {
+                if (data.success) {
+                    const successMsg = document.getElementById('submitTicketSuccess');
+                    successMsg.textContent = `Ticket submitted successfully! Ticket Number: ${data.ticket_number}`;
+                    successMsg.classList.remove('hidden');
+                    
+                    ticketForm.reset();
+                    
+                    setTimeout(() => {
+                        successMsg.classList.add('hidden');
+                    }, 3000);
+                } else {
+                    const errorMsg = document.getElementById('submitTicketError');
+                    errorMsg.textContent = data.error || 'Failed to submit ticket. Please try again.';
+                    errorMsg.classList.remove('hidden');
+                }
+            } catch (error) {
+                console.error('Error submitting ticket:', error);
                 const errorMsg = document.getElementById('submitTicketError');
-                errorMsg.textContent = data.error || 'Failed to submit ticket. Please try again.';
+                errorMsg.textContent = 'An error occurred. Please try again.';
                 errorMsg.classList.remove('hidden');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit Ticket';
             }
-        } catch (error) {
-            console.error('Error submitting ticket:', error);
-            const errorMsg = document.getElementById('submitTicketError');
-            errorMsg.textContent = 'An error occurred. Please try again.';
-            errorMsg.classList.remove('hidden');
-        } finally {
-            submitBtn.disabled = false;
-            submitBtn.textContent = 'Submit Ticket';
-        }
-    });
-}
+        });
+    }
+
 </script>
+
+<style>
+.tab-button.active {
+    position: relative;
+}
+
+.tab-button.active::after {
+    content: '';
+    position: absolute;
+    bottom: -1px;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: linear-gradient(to right, #2563eb, #f97316);
+    transition: all 0.3s ease;
+}
+
+.tab-button {
+    position: relative;
+    transition: all 0.3s ease;
+}
+
+.tab-button:hover {
+    background-color: rgba(0, 0, 0, 0.02);
+}
+
+.tab-content {
+    animation: fadeIn 0.3s ease;
+}
+
+.tab-content.hidden {
+    display: none !important;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes slideIn {
+    from {
+        opacity: 0;
+        transform: translateX(400px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.animate-slide-in {
+    animation: slideIn 0.4s ease;
+}
+</style>
 
 <?php include "footer.php"; ?>
 <?php include "chatbot_widget.php"; ?>

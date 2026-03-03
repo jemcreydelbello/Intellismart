@@ -18,13 +18,12 @@ if (isset($_GET['action']) && $_GET['action'] == 'get_ticket' && isset($_GET['ti
         t.status_,
         t.submitted_by,
         t.attachment,
-        COALESCE(g.user_name, t.client_name, 'Unknown') as user_name,
-        COALESCE(g.email, t.client_email, 'N/A') as email,
+        COALESCE(t.client_name, 'Unknown') as user_name,
+        COALESCE(t.client_email, 'N/A') as email,
         COALESCE(c.category_name, 'Uncategorized') as category_name,
         t.created_at as transaction_date,
         t.date_resolved
     FROM TICKETS t
-    LEFT JOIN GOOGLE_OAUTH_USERS g ON t.submitted_by = g.oauth_id
     LEFT JOIN CATEGORIES c ON t.category_id = c.category_id
     WHERE t.ticket_id = $ticket_id";
     
@@ -164,20 +163,19 @@ $sql = "SELECT
     t.description_,
     t.status_,
     t.submitted_by,
-    COALESCE(g.user_name, t.client_name, 'Unknown') as user_name,
-    COALESCE(g.email, t.client_email, 'N/A') as email,
+    COALESCE(t.client_name, 'Unknown') as user_name,
+    COALESCE(t.client_email, 'N/A') as email,
     COALESCE(c.category_name, 'Uncategorized') as category_name,
     t.created_at as transaction_date,
     t.date_resolved
 FROM TICKETS t
-LEFT JOIN GOOGLE_OAUTH_USERS g ON t.submitted_by = g.oauth_id
 LEFT JOIN CATEGORIES c ON t.category_id = c.category_id
 WHERE 1=1";
 
 // Apply search filter
 if (!empty($search)) {
     $search_escaped = $conn->real_escape_string($search);
-    $sql .= " AND (t.subject_ LIKE '%$search_escaped%' OR t.description_ LIKE '%$search_escaped%' OR g.user_name LIKE '%$search_escaped%' OR t.client_name LIKE '%$search_escaped%')";
+    $sql .= " AND (t.subject_ LIKE '%$search_escaped%' OR t.description_ LIKE '%$search_escaped%' OR t.client_name LIKE '%$search_escaped%')";
 }
 
 // Apply status filter
@@ -974,7 +972,11 @@ if ($categories_result && $categories_result->num_rows > 0) {
                     <div class="table-footer-left">
                         <span>Showing data</span>
                         <select class="per-page-select" onchange="changePerPage(this.value)">
-                            <option value="5" <?php echo $per_page == 5 ? 'selected' : ''; ?>>5</option>
+                            <option value="10" <?php echo $per_page == 10 ? 'selected' : ''; ?>>10</option>
+                            <option value="20" <?php echo $per_page == 20 ? 'selected' : ''; ?>>20</option>
+                            <option value="30" <?php echo $per_page == 30 ? 'selected' : ''; ?>>30</option>
+                            <option value="40" <?php echo $per_page == 40 ? 'selected' : ''; ?>>40</option>
+                            <option value="50" <?php echo $per_page == 50 ? 'selected' : ''; ?>>50</option>
                         </select>
                         <span>out of <?php echo $total_records; ?> entries found</span>
                     </div>

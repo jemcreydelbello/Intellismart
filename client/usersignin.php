@@ -8,11 +8,10 @@ if (isset($_SESSION['client_id'])) {
     exit();
 }
 
-// Check if coming from Google OAuth
-if (!isset($_SESSION['google_data'])) {
-    header('Location: userlogin.php');
-    exit();
-}
+// Check if coming from Google OAuth - this is no longer needed since we removed Google OAuth
+// Redirect to index instead
+header('Location: index.php');
+exit();
 
 $google_data = $_SESSION['google_data'];
 $error = '';

@@ -27,3 +27,4 @@ config/google_oauth_config.php
 
 # Uploads (store elsewhere)
 uploads/
+.venv310/

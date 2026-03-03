@@ -16,9 +16,11 @@ $total_articles = $conn->query("SELECT COUNT(*) as count FROM ARTICLES")->fetch_
 $total_categories = $conn->query("SELECT COUNT(*) as count FROM CATEGORIES")->fetch_assoc()['count'];
 $pending_tickets = $conn->query("SELECT COUNT(*) as count FROM TICKETS WHERE status_ != 'Done' AND status_ != 'In Progress'")->fetch_assoc()['count'];
 
-// Fetch feedback statistics
-$total_likes = $conn->query("SELECT COUNT(*) as count FROM article_feedback WHERE is_helpful = 1")->fetch_assoc()['count'];
-$total_dislikes = $conn->query("SELECT COUNT(*) as count FROM article_feedback WHERE is_helpful = 0")->fetch_assoc()['count'];
+// Fetch feedback statistics (converted to 5-star ratings)
+$avg_rating_result = $conn->query("SELECT AVG(CAST(is_helpful as DECIMAL(3,2))) as avg_rating FROM article_feedback");
+$avg_rating = ($avg_rating_result) ? (floatval($avg_rating_result->fetch_assoc()['avg_rating'] ?? 0)) : 0;
+$total_ratings_result = $conn->query("SELECT COUNT(*) as count FROM article_feedback");
+$total_ratings = ($total_ratings_result) ? (intval($total_ratings_result->fetch_assoc()['count'] ?? 0)) : 0;
 
 // Fetch tickets by status and category for chart
 $tickets_by_category_status = $conn->query("
@@ -67,13 +69,13 @@ foreach ($category_map as $item) {
 }
 
 // Fetch articles by category for donut chart
+// Fetch articles by category for donut chart
 $articles_by_category = $conn->query("
     SELECT 
         COALESCE(c.category_name, 'Uncategorized') as category,
         COUNT(*) as count
     FROM ARTICLES a
-    LEFT JOIN subcategories s ON a.subcategory_id = s.subcategory_id
-    LEFT JOIN categories c ON s.category_id = c.category_id
+    LEFT JOIN categories c ON a.category_id = c.category_id
     GROUP BY c.category_id, c.category_name
     ORDER BY count DESC
 ");
@@ -82,8 +84,7 @@ $articles_by_category = $conn->query("
 $recent_articles = $conn->query("
     SELECT a.article_id, a.title, a.content, COALESCE(c.category_name, 'Uncategorized') as category 
     FROM ARTICLES a
-    LEFT JOIN subcategories s ON a.subcategory_id = s.subcategory_id
-    LEFT JOIN categories c ON s.category_id = c.category_id
+    LEFT JOIN categories c ON a.category_id = c.category_id
     ORDER BY a.created_at DESC 
     LIMIT 4
 ");
@@ -162,18 +163,16 @@ if ($all_categories) {
                     </a>
                     <a href="#" onclick="document.getElementById('feedbackAnalysisSection').scrollIntoView({ behavior: 'smooth' }); return false;" class="summary-card" style="cursor: pointer;">
                         <div class="card-icon">
-                           <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24"><path fill="#f4f3f1" d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-2 12H6v-2h12v2zm0-3H6V9h12v2zm0-3H6V6h12v2z"/></svg>
+                           <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24"><path fill="#f4f3f1" fill-rule="evenodd" d="M12.908 1.581a1 1 0 0 0-1.816 0l-2.87 6.22l-6.801.807a1 1 0 0 0-.562 1.727l5.03 4.65l-1.335 6.72a1 1 0 0 0 1.469 1.067L12 19.426l5.977 3.346a1 1 0 0 0 1.47-1.068l-1.335-6.718l5.029-4.651a1 1 0 0 0-.562-1.727L15.777 7.8z" clip-rule="evenodd"/></svg>
                         </div>
                         <div class="card-info">
-                            <div class="card-label">Feedback</div>
+                            <div class="card-label">Feedback (Star Rating)</div>
                             <div class="card-value" style="display: flex; gap: 1rem; align-items: center;">
-                                <span style="color: #2bce98; display: flex; align-items: center; gap: 0.5rem;">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 1024 1024"><path fill="currentColor" d="M885.9 533.7c16.8-22.2 26.1-49.4 26.1-77.7c0-44.9-25.1-87.4-65.5-111.1a67.67 67.67 0 0 0-34.3-9.3H572.4l6-122.9c1.4-29.7-9.1-57.9-29.5-79.4A106.62 106.62 0 0 0 471 99.9c-52 0-98 35-111.8 85.1l-85.9 311H144c-17.7 0-32 14.3-32 32v364c0 17.7 14.3 32 32 32h601.3c9.2 0 18.2-1.8 26.5-5.4c47.6-20.3 78.3-66.8 78.3-118.4c0-12.6-1.8-25-5.4-37c16.8-22.2 26.1-49.4 26.1-77.7c0-12.6-1.8-25-5.4-37c16.8-22.2 26.1-49.4 26.1-77.7c-.2-12.6-2-25.1-5.6-37.1M184 852V568h81v284zm636.4-353l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 16.5-7.2 32.2-19.6 43l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 16.5-7.2 32.2-19.6 43l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 22.4-13.2 42.6-33.6 51.8H329V564.8l99.5-360.5a44.1 44.1 0 0 1 42.2-32.3c7.6 0 15.1 2.2 21.1 6.7c9.9 7.4 15.2 18.6 14.6 30.5l-9.6 198.4h314.4C829 418.5 840 436.9 840 456c0 16.5-7.2 32.1-19.6 43"/></svg>
-                                    <?php echo $total_likes; ?>
+                                <span style="color: #f0be27; display: flex; align-items: center; gap: 0.5rem; font-weight: 600;">
+                                     <?php echo round($avg_rating, 1); ?>/5
                                 </span>
-                                <span style="color: #ea6060; display: flex; align-items: center; gap: 0.5rem;">
-                                    <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 1024 1024"><path fill="currentColor" d="M885.9 490.3c3.6-12 5.4-24.4 5.4-37c0-28.3-9.3-55.5-26.1-77.7c3.6-12 5.4-24.4 5.4-37c0-28.3-9.3-55.5-26.1-77.7c3.6-12 5.4-24.4 5.4-37c0-51.6-30.7-98.1-78.3-118.4a66.1 66.1 0 0 0-26.5-5.4H144c-17.7 0-32 14.3-32 32v364c0 17.7 14.3 32 32 32h129.3l85.8 310.8C372.9 889 418.9 924 470.9 924c29.7 0 57.4-11.8 77.9-33.4c20.5-21.5 31-49.7 29.5-79.4l-6-122.9h239.9c12.1 0 23.9-3.2 34.3-9.3c40.4-23.5 65.5-66.1 65.5-111c0-28.3-9.3-55.5-26.1-77.7M184 456V172h81v284zm627.2 160.4H496.8l9.6 198.4c.6 11.9-4.7 23.1-14.6 30.5c-6.1 4.5-13.6 6.8-21.1 6.7a44.28 44.28 0 0 1-42.2-32.3L329 459.2V172h415.4a56.85 56.85 0 0 1 33.6 51.8c0 9.7-2.3 18.9-6.9 27.3l-13.9 25.4l21.9 19a56.76 56.76 0 0 1 19.6 43c0 9.7-2.3 18.9-6.9 27.3l-13.9 25.4l21.9 19a56.76 56.76 0 0 1 19.6 43c0 9.7-2.3 18.9-6.9 27.3l-14 25.5l21.9 19a56.76 56.76 0 0 1 19.6 43c0 19.1-11 37.5-28.8 48.4"/></svg>
-                                    <?php echo $total_dislikes; ?>
+                                <span style="color: #000000; display: flex; align-items: center; gap: 0.5rem;">
+                                    (<?php echo $total_ratings; ?>)
                                 </span>
                             </div>
                         </div>
@@ -273,10 +272,10 @@ if ($all_categories) {
                 <div class="chart-container">
                     <div class="chart-header">
                         <h3>Feedback Analysis</h3>
-                        <div class="chart-filters" style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
-                            <div>
-                                <label for="feedbackCategoryFilter" style="display: block; font-size: 0.875rem; font-weight: 500; color: #6B7280; margin-bottom: 0.5rem;">Category</label>
-                                <select id="feedbackCategoryFilter" class="period-select" onchange="updateFeedbackSubcategories()">
+                        <div class="chart-filters" style="display: flex; align-items: center; gap: 1rem;">
+                            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                                <label for="feedbackCategoryFilter" style="font-size: 0.875rem; font-weight: 500; color: #6B7280; white-space: nowrap;">Category</label>
+                                <select id="feedbackCategoryFilter" class="period-select" onchange="updateFeedbackArticles()" style="width: 250px;">
                                     <option value="">Select Category</option>
                                     <?php 
                                     foreach ($categories_list as $cat) {
@@ -285,10 +284,10 @@ if ($all_categories) {
                                     ?>
                                 </select>
                             </div>
-                            <div>
-                                <label for="feedbackSubcategoryFilter" style="display: block; font-size: 0.875rem; font-weight: 500; color: #6B7280; margin-bottom: 0.5rem;">Subcategory</label>
-                                <select id="feedbackSubcategoryFilter" class="period-select" onchange="updateFeedbackChart()" disabled>
-                                    <option value="">Select Subcategory</option>
+                            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                                <label for="feedbackArticleFilter" style="font-size: 0.875rem; font-weight: 500; color: #6B7280; white-space: nowrap;">Article</label>
+                                <select id="feedbackArticleFilter" class="period-select" onchange="updateFeedbackChart()" style="width: 250px;" disabled>
+                                    <option value="">Select Article</option>
                                 </select>
                             </div>
                         </div>
@@ -299,10 +298,10 @@ if ($all_categories) {
                             <canvas id="feedbackChart"></canvas>
                         </div>
 
-                        <!-- Subcategory Articles List (Right) -->
-                        <div id="subcategoryArticlesList" style="overflow-y: auto; max-height: 320px; border-left: 1px solid #E5E7EB; padding-left: 1.5rem;">
+                        <!-- Articles List (Right) - Shows Categories by Default -->
+                        <div id="articlesList" style="overflow-y: auto; max-height: 320px; border-left: 1px solid #E5E7EB; padding-left: 1.5rem;">
                             <div style="padding: 2rem 0; text-align: center; color: #9CA3AF; font-size: 0.875rem;">
-                                Select a subcategory to view articles
+                                📊 Loading categories...
                             </div>
                         </div>
                     </div>
@@ -351,14 +350,14 @@ if ($all_categories) {
                         <div id="stepByStepFields" class="article-type-fields" style="display: none;">
                             <div class="form-group">
                                 <label for="modal_introduction">Introduction</label>
-                                <textarea id="modal_introduction" name="introduction" rows="4" placeholder="Enter the introduction..."></textarea>
+                                <textarea id="modal_introduction" name="introduction" rows="6" placeholder="Enter the introduction..." style="min-height: 150px;"></textarea>
                             </div>
                             <div class="form-group">
                                 <label>Steps</label>
                                 <div id="stepsContainer">
                                     <div class="step-item" data-step="1">
-                                        <input type="text" placeholder="Step 1 Title" class="step-title" name="step_1_title">
-                                        <textarea placeholder="Step 1 Description" class="step-description" name="step_1_description" rows="3"></textarea>
+                                        <input type="text" placeholder="Step 1 Title" class="step-title" name="step_1_title" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 0.95rem;">
+                                        <textarea placeholder="Step 1 Description" class="step-description" name="step_1_description" rows="8" style="min-height: 200px; width: 100%; padding: 0.75rem; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 0.95rem; resize: vertical;"></textarea>
                                     </div>
                                 </div>
                                 <button type="button" class="btn-secondary" onclick="addStep()">Add Step</button>
@@ -870,123 +869,135 @@ if ($all_categories) {
 
         function initializeFeedbackChartWithCategories() {
             fetch('get_feedback_by_category.php')
-                .then(response => response.json())
-                .then(data => {
-                    if (!data.success) {
-                        console.error('Error fetching feedback by category:', data.message);
-                        return;
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
                     }
+                    return response.text();
+                })
+                .then(text => {
+                    console.log('Raw response:', text);
+                    try {
+                        const data = JSON.parse(text);
+                        if (!data.success) {
+                            console.error('Error fetching feedback by category:', data.message);
+                            return;
+                        }
 
-                    if (feedbackChart) {
-                        feedbackChart.destroy();
+                        if (feedbackChart) {
+                            feedbackChart.destroy();
+                        }
+
+                        const chartData = processCategoryFeedbackData(data.data);
+                        initializeFeedbackChart(chartData, 'category');
+                        
+                        // Populate categories list in the right panel
+                        populateCategoriesList(data.data);
+                    } catch (e) {
+                        console.error('JSON Parse Error:', e);
+                        console.error('Response was:', text);
                     }
-
-                    const chartData = processCategoryFeedbackData(data.data);
-                    initializeFeedbackChart(chartData, 'category');
-                    updateCategoryList(data.data);
                 })
                 .catch(error => console.error('Error initializing feedback chart:', error));
         }
 
-        function updateFeedbackSubcategories() {
-            const categoryId = document.getElementById('feedbackCategoryFilter').value;
-            const subcategoryFilter = document.getElementById('feedbackSubcategoryFilter');
-            const articlesList = document.getElementById('subcategoryArticlesList');
+        function populateCategoriesList(categoriesData) {
+            const articlesList = document.getElementById('articlesList');
             
-            // Reset subcategory filter
-            subcategoryFilter.innerHTML = '<option value="">Select Subcategory</option>';
-            subcategoryFilter.disabled = true;
+            if (categoriesData.length === 0) {
+                articlesList.innerHTML = '<div style="padding: 2rem 0; text-align: center; color: #9CA3AF; font-size: 0.875rem;">No feedback data available</div>';
+                return;
+            }
+
+            let html = '<div style="margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 2px solid #E5E7EB;"><h4 style="margin: 0; font-size: 0.75rem; font-weight: 700; color: #6B7280; text-transform: uppercase; letter-spacing: 0.05em;">📊 All Categories</h4></div>';
+            html += '<div style="display: flex; flex-direction: column;">';
+            categoriesData.forEach((category, index) => {
+                const isLast = index === categoriesData.length - 1;
+                const avgRating = category.average_rating ? parseFloat(category.average_rating) : 0;
+                const stars = Math.round(avgRating * 2) / 2;
+                const fullStars = Math.floor(stars);
+                const hasHalfStar = stars % 1 !== 0;
+                
+                let starHtml = '';
+                for (let i = 0; i < 5; i++) {
+                    if (i < fullStars) {
+                        starHtml += '⭐ ';
+                    } else if (i === fullStars && hasHalfStar) {
+                        starHtml += '⭐ ';
+                    } else {
+                        starHtml += '☆ ';
+                    }
+                }
+                
+                html += `
+                    <div style="padding: 0.875rem; ${!isLast ? 'border-bottom: 1px solid #ECECF1;' : ''} cursor: pointer; transition: all 0.2s; user-select: none; border-radius: 4px;" 
+                         onclick="document.getElementById('feedbackCategoryFilter').value = '${category.category_id}'; updateFeedbackArticles();"
+                         onmouseover="this.style.backgroundColor='#F3F4F6'"
+                         onmouseout="this.style.backgroundColor='transparent'">
+                        <h4 style="margin: 0 0 0.375rem 0; font-size: 0.875rem; font-weight: 600; color: #374151; line-height: 1.2; word-break: break-word;">
+                            ${category.category_name}
+                        </h4>
+                        <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; color: #6B7280;">
+                            <span style="font-size: 0.85rem;">${starHtml}</span>
+                            <span style="color: #1F2937; font-weight: 600;">${avgRating.toFixed(1)}</span>
+                            <span style="color: #9CA3AF;">(${category.total_ratings || 0})</span>
+                        </div>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            articlesList.innerHTML = html;
+        }
+
+        function updateFeedbackArticles() {
+            const categoryId = document.getElementById('feedbackCategoryFilter').value;
+            const articleFilter = document.getElementById('feedbackArticleFilter');
+            const articlesList = document.getElementById('articlesList');
+            
+            // Reset article filter
+            articleFilter.innerHTML = '<option value="">All Articles in Category</option>';
+            articleFilter.disabled = true;
             
             if (!categoryId) {
-                // No category selected - show categories chart
+                // No category selected - show all categories chart
                 if (feedbackChart) {
                     feedbackChart.destroy();
                 }
                 initializeFeedbackChartWithCategories();
+                articlesList.innerHTML = '<div style="padding: 2rem 0; text-align: center; color: #9CA3AF; font-size: 0.875rem;">Select a category to view articles</div>';
                 return;
             }
 
-            // Fetch subcategories for the selected category
-            fetch(`get_subcategories.php?category_id=${categoryId}`)
-                .then(response => response.json())
-                .then(data => {
-                    if (!data.success || data.data.length === 0) {
-                        subcategoryFilter.innerHTML = '<option value="">No subcategories available</option>';
-                        return;
-                    }
-
-                    // Populate subcategory dropdown
-                    data.data.forEach(subcategory => {
-                        const option = document.createElement('option');
-                        option.value = subcategory.subcategory_id;
-                        option.textContent = subcategory.subcategory_name;
-                        subcategoryFilter.appendChild(option);
-                    });
-                    
-                    subcategoryFilter.disabled = false;
-
-                    // Show subcategories feedback by default
-                    fetch(`get_feedback_by_subcategory.php?category_id=${categoryId}`)
-                        .then(response => response.json())
-                        .then(subcatData => {
-                            if (!subcatData.success) {
-                                console.error('Error fetching feedback by subcategory:', subcatData.message);
-                                return;
-                            }
-
-                            if (feedbackChart) {
-                                feedbackChart.destroy();
-                            }
-
-                            const chartData = processSubcategoryFeedbackData(subcatData.data);
-                            initializeFeedbackChart(chartData, 'subcategory');
-                            updateSubcategoryList(subcatData.data);
-                        })
-                        .catch(error => console.error('Error fetching subcategory feedback:', error));
-                })
-                .catch(error => console.error('Error fetching subcategories:', error));
-        }
-
-        function updateFeedbackChart() {
-            const subcategoryId = document.getElementById('feedbackSubcategoryFilter').value;
-            const noteDiv = document.getElementById('feedbackChartNote');
-            const articlesList = document.getElementById('subcategoryArticlesList');
-            
-            if (!subcategoryId) {
-                // No subcategory selected - show subcategories chart
-                const categoryId = document.getElementById('feedbackCategoryFilter').value;
-                if (categoryId) {
-                    fetch(`get_feedback_by_subcategory.php?category_id=${categoryId}`)
-                        .then(response => response.json())
-                        .then(data => {
-                            if (!data.success) {
-                                console.error('Error fetching feedback data:', data.message);
-                                return;
-                            }
-
-                            if (feedbackChart) {
-                                feedbackChart.destroy();
-                            }
-
-                            const chartData = processSubcategoryFeedbackData(data.data);
-                            initializeFeedbackChart(chartData, 'subcategory');
-                            updateSubcategoryList(data.data);
-                            noteDiv.style.display = 'block';
-                        })
-                        .catch(error => console.error('Error updating feedback chart:', error));
-                }
-                return;
-            }
-
-            // Subcategory selected - show articles chart
-            fetch(`get_feedback_chart_data.php?subcategory_id=${subcategoryId}`)
+            // Fetch articles for the selected category
+            fetch(`get_feedback_articles_by_category.php?category_id=${categoryId}`)
                 .then(response => response.json())
                 .then(data => {
                     if (!data.success) {
-                        console.error('Error fetching feedback data:', data.message);
+                        console.error('Error fetching articles:', data.message);
                         return;
                     }
 
+                    if (data.data.length === 0) {
+                        articleFilter.innerHTML = '<option value="">No articles available</option>';
+                        articlesList.innerHTML = '<div style="padding: 2rem 0; text-align: center; color: #9CA3AF; font-size: 0.875rem;">No articles in this category</div>';
+                        
+                        if (feedbackChart) {
+                            feedbackChart.destroy();
+                        }
+                        return;
+                    }
+
+                    // Populate article dropdown
+                    data.data.forEach(article => {
+                        const option = document.createElement('option');
+                        option.value = article.article_id;
+                        option.textContent = article.title;
+                        articleFilter.appendChild(option);
+                    });
+                    
+                    articleFilter.disabled = false;
+
+                    // Show all articles from category by default
                     if (feedbackChart) {
                         feedbackChart.destroy();
                     }
@@ -994,174 +1005,165 @@ if ($all_categories) {
                     const chartData = processFeedbackData(data.data);
                     initializeFeedbackChart(chartData, 'articles');
                     populateArticlesList(data.data);
-                    noteDiv.style.display = 'block';
+                })
+                .catch(error => {
+                    console.error('Error fetching articles:', error);
+                    articlesList.innerHTML = '<div style="padding: 2rem 0; text-align: center; color: #EF4444; font-size: 0.875rem;">Error loading articles</div>';
+                });
+        }
+
+        function updateFeedbackChart() {
+            const categoryId = document.getElementById('feedbackCategoryFilter').value;
+            const articleId = document.getElementById('feedbackArticleFilter').value;
+            
+            if (!categoryId) {
+                // No category selected - show all categories chart
+                if (feedbackChart) {
+                    feedbackChart.destroy();
+                }
+                initializeFeedbackChartWithCategories();
+                document.getElementById('articlesList').innerHTML = '<div style="padding: 2rem 0; text-align: center; color: #9CA3AF; font-size: 0.875rem;">Select a category to view articles</div>';
+                return;
+            }
+
+            if (!articleId) {
+                // Category selected but no article - show all articles from category
+                updateFeedbackArticles();
+                return;
+            }
+
+            // Article selected - show only that article's feedback
+            fetch(`get_feedback_articles_by_category.php?category_id=${categoryId}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (!data.success) {
+                        console.error('Error fetching feedback data:', data.message);
+                        return;
+                    }
+
+                    // Filter to only the selected article
+                    const selectedArticle = data.data.find(a => a.article_id == articleId);
+                    if (!selectedArticle) {
+                        console.error('Article not found');
+                        return;
+                    }
+
+                    if (feedbackChart) {
+                        feedbackChart.destroy();
+                    }
+
+                    const chartData = processFeedbackData([selectedArticle]);
+                    initializeFeedbackChart(chartData, 'articles');
+                    populateArticlesList([selectedArticle]);
                 })
                 .catch(error => console.error('Error updating feedback chart:', error));
         }
 
         function processCategoryFeedbackData(categoriesData) {
             const labels = [];
-            const likesData = [];
-            const dislikesData = [];
+            const avgRatings = [];
+            const totalRatings = [];
             const tooltipData = [];
 
             categoriesData.forEach((category) => {
                 labels.push(category.category_name);
-                likesData.push(category.likes);
-                dislikesData.push(category.dislikes);
+                const avg = category.average_rating ? parseFloat(category.average_rating) : 0;
+                avgRatings.push(avg);
+                totalRatings.push(category.total_ratings || 0);
                 tooltipData.push({
                     title: category.category_name,
-                    likes: category.likes,
-                    dislikes: category.dislikes,
-                    total: category.likes + category.dislikes
+                    average: avg.toFixed(1),
+                    total: category.total_ratings || 0
                 });
             });
 
-            return { labels, likesData, dislikesData, tooltipData };
+            return { labels, avgRatings, totalRatings, tooltipData };
         }
 
         function processSubcategoryFeedbackData(subcategoriesData) {
             const labels = [];
-            const likesData = [];
-            const dislikesData = [];
+            const avgRatings = [];
+            const totalRatings = [];
             const tooltipData = [];
 
             subcategoriesData.forEach((subcategory) => {
                 labels.push(subcategory.subcategory_name);
-                likesData.push(subcategory.likes);
-                dislikesData.push(subcategory.dislikes);
+                const avg = subcategory.average_rating ? parseFloat(subcategory.average_rating) : 0;
+                avgRatings.push(avg);
+                totalRatings.push(subcategory.total_ratings || 0);
                 tooltipData.push({
                     title: subcategory.subcategory_name,
-                    likes: subcategory.likes,
-                    dislikes: subcategory.dislikes,
-                    total: subcategory.likes + subcategory.dislikes
+                    average: avg.toFixed(1),
+                    total: subcategory.total_ratings || 0
                 });
             });
 
-            return { labels, likesData, dislikesData, tooltipData };
+            return { labels, avgRatings, totalRatings, tooltipData };
         }
 
-        function updateCategoryList(categoriesData) {
-            const articlesList = document.getElementById('subcategoryArticlesList');
-            
-            if (categoriesData.length === 0) {
-                articlesList.innerHTML = '<div style="padding: 2rem; text-align: center; color: #9CA3AF; font-size: 0.875rem;">No categories available</div>';
-                return;
-            }
 
-            let html = '<div style="display: flex; flex-direction: column;">';
-            categoriesData.forEach((category, index) => {
-                const total = category.likes + category.dislikes;
-                const isLast = index === categoriesData.length - 1;
-                html += `
-                    <div style="padding: 1.25rem; ${!isLast ? 'border-bottom: 1px solid #E5E7EB;' : ''} user-select: none;">
-                        <h4 style="margin: 0 0 0.75rem 0; font-size: 0.875rem; font-weight: 600; color: #374151; line-height: 1.3; word-break: break-word;">
-                            ${category.category_name}
-                        </h4>
-                        <div style="display: flex; gap: 1.5rem; font-size: 0.8rem; color: #6B7280; flex-wrap: wrap;">
-                            <span style="color: #28ae81; font-weight: 500; display: flex; align-items: center; gap: 0.375rem;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 1024 1024"><path fill="currentColor" d="M885.9 533.7c16.8-22.2 26.1-49.4 26.1-77.7c0-44.9-25.1-87.4-65.5-111.1a67.67 67.67 0 0 0-34.3-9.3H572.4l6-122.9c1.4-29.7-9.1-57.9-29.5-79.4A106.62 106.62 0 0 0 471 99.9c-52 0-98 35-111.8 85.1l-85.9 311H144c-17.7 0-32 14.3-32 32v364c0 17.7 14.3 32 32 32h601.3c9.2 0 18.2-1.8 26.5-5.4c47.6-20.3 78.3-66.8 78.3-118.4c0-12.6-1.8-25-5.4-37c16.8-22.2 26.1-49.4 26.1-77.7c0-12.6-1.8-25-5.4-37c16.8-22.2 26.1-49.4 26.1-77.7c-.2-12.6-2-25.1-5.6-37.1M184 852V568h81v284zm636.4-353l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 16.5-7.2 32.2-19.6 43l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 16.5-7.2 32.2-19.6 43l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 22.4-13.2 42.6-33.6 51.8H329V564.8l99.5-360.5a44.1 44.1 0 0 1 42.2-32.3c7.6 0 15.1 2.2 21.1 6.7c9.9 7.4 15.2 18.6 14.6 30.5l-9.6 198.4h314.4C829 418.5 840 436.9 840 456c0 16.5-7.2 32.1-19.6 43"/></svg>
-                                ${category.likes} Likes
-                            </span>
-                            <span style="color: #d84a4a; font-weight: 500; display: flex; align-items: center; gap: 0.375rem;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 1024 1024"><path fill="currentColor" d="M885.9 490.3c3.6-12 5.4-24.4 5.4-37c0-28.3-9.3-55.5-26.1-77.7c3.6-12 5.4-24.4 5.4-37c0-28.3-9.3-55.5-26.1-77.7c3.6-12 5.4-24.4 5.4-37c0-51.6-30.7-98.1-78.3-118.4a66.1 66.1 0 0 0-26.5-5.4H144c-17.7 0-32 14.3-32 32v364c0 17.7 14.3 32 32 32h129.3l85.8 310.8C372.9 889 418.9 924 470.9 924c29.7 0 57.4-11.8 77.9-33.4c20.5-21.5 31-49.7 29.5-79.4l-6-122.9h239.9c12.1 0 23.9-3.2 34.3-9.3c40.4-23.5 65.5-66.1 65.5-111c0-28.3-9.3-55.5-26.1-77.7M184 456V172h81v284zm627.2 160.4H496.8l9.6 198.4c.6 11.9-4.7 23.1-14.6 30.5c-6.1 4.5-13.6 6.8-21.1 6.7a44.28 44.28 0 0 1-42.2-32.3L329 459.2V172h415.4a56.85 56.85 0 0 1 33.6 51.8c0 9.7-2.3 18.9-6.9 27.3l-13.9 25.4l21.9 19a56.76 56.76 0 0 1 19.6 43c0 9.7-2.3 18.9-6.9 27.3l-13.9 25.4l21.9 19a56.76 56.76 0 0 1 19.6 43c0 9.7-2.3 18.9-6.9 27.3l-14 25.5l21.9 19a56.76 56.76 0 0 1 19.6 43c0 19.1-11 37.5-28.8 48.4"/></svg>
-                                ${category.dislikes} Dislikes
-                            </span>
-                            <span style="color: #9CA3AF;">Total: ${total}</span>
-                        </div>
-                    </div>
-                `;
-            });
-            html += '</div>';
-            articlesList.innerHTML = html;
-        }
-
-        function updateSubcategoryList(subcategoriesData) {
-            const articlesList = document.getElementById('subcategoryArticlesList');
-            
-            if (subcategoriesData.length === 0) {
-                articlesList.innerHTML = '<div style="padding: 2rem; text-align: center; color: #9CA3AF; font-size: 0.875rem;">No subcategories available</div>';
-                return;
-            }
-
-            let html = '<div style="display: flex; flex-direction: column;">';
-            subcategoriesData.forEach((subcategory, index) => {
-                const total = subcategory.likes + subcategory.dislikes;
-                const isLast = index === subcategoriesData.length - 1;
-                html += `
-                    <div style="padding: 1.25rem; ${!isLast ? 'border-bottom: 1px solid #E5E7EB;' : ''} user-select: none;">
-                        <h4 style="margin: 0 0 0.75rem 0; font-size: 0.875rem; font-weight: 600; color: #374151; line-height: 1.3; word-break: break-word;">
-                            ${subcategory.subcategory_name}
-                        </h4>
-                        <div style="display: flex; gap: 1.5rem; font-size: 0.8rem; color: #6B7280; flex-wrap: wrap;">
-                            <span style="color: #3fdda8; font-weight: 500; display: flex; align-items: center; gap: 0.375rem;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 1024 1024"><path fill="currentColor" d="M885.9 533.7c16.8-22.2 26.1-49.4 26.1-77.7c0-44.9-25.1-87.4-65.5-111.1a67.67 67.67 0 0 0-34.3-9.3H572.4l6-122.9c1.4-29.7-9.1-57.9-29.5-79.4A106.62 106.62 0 0 0 471 99.9c-52 0-98 35-111.8 85.1l-85.9 311H144c-17.7 0-32 14.3-32 32v364c0 17.7 14.3 32 32 32h601.3c9.2 0 18.2-1.8 26.5-5.4c47.6-20.3 78.3-66.8 78.3-118.4c0-12.6-1.8-25-5.4-37c16.8-22.2 26.1-49.4 26.1-77.7c0-12.6-1.8-25-5.4-37c16.8-22.2 26.1-49.4 26.1-77.7c-.2-12.6-2-25.1-5.6-37.1M184 852V568h81v284zm636.4-353l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 16.5-7.2 32.2-19.6 43l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 16.5-7.2 32.2-19.6 43l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 22.4-13.2 42.6-33.6 51.8H329V564.8l99.5-360.5a44.1 44.1 0 0 1 42.2-32.3c7.6 0 15.1 2.2 21.1 6.7c9.9 7.4 15.2 18.6 14.6 30.5l-9.6 198.4h314.4C829 418.5 840 436.9 840 456c0 16.5-7.2 32.1-19.6 43"/></svg>
-                                ${subcategory.likes} Likes
-                            </span>
-                            <span style="color: #e65f5f; font-weight: 500; display: flex; align-items: center; gap: 0.375rem;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 1024 1024"><path fill="currentColor" d="M885.9 490.3c3.6-12 5.4-24.4 5.4-37c0-28.3-9.3-55.5-26.1-77.7c3.6-12 5.4-24.4 5.4-37c0-28.3-9.3-55.5-26.1-77.7c3.6-12 5.4-24.4 5.4-37c0-51.6-30.7-98.1-78.3-118.4a66.1 66.1 0 0 0-26.5-5.4H144c-17.7 0-32 14.3-32 32v364c0 17.7 14.3 32 32 32h129.3l85.8 310.8C372.9 889 418.9 924 470.9 924c29.7 0 57.4-11.8 77.9-33.4c20.5-21.5 31-49.7 29.5-79.4l-6-122.9h239.9c12.1 0 23.9-3.2 34.3-9.3c40.4-23.5 65.5-66.1 65.5-111c0-28.3-9.3-55.5-26.1-77.7M184 456V172h81v284zm627.2 160.4H496.8l9.6 198.4c.6 11.9-4.7 23.1-14.6 30.5c-6.1 4.5-13.6 6.8-21.1 6.7a44.28 44.28 0 0 1-42.2-32.3L329 459.2V172h415.4a56.85 56.85 0 0 1 33.6 51.8c0 9.7-2.3 18.9-6.9 27.3l-13.9 25.4l21.9 19a56.76 56.76 0 0 1 19.6 43c0 9.7-2.3 18.9-6.9 27.3l-13.9 25.4l21.9 19a56.76 56.76 0 0 1 19.6 43c0 9.7-2.3 18.9-6.9 27.3l-14 25.5l21.9 19a56.76 56.76 0 0 1 19.6 43c0 19.1-11 37.5-28.8 48.4"/></svg>
-                                ${subcategory.dislikes} Dislikes
-                            </span>
-                            <span style="color: #9CA3AF;">Total: ${total}</span>
-                        </div>
-                    </div>
-                `;
-            });
-            html += '</div>';
-            articlesList.innerHTML = html;
-        }
 
         function processFeedbackData(articlesData) {
             const labels = [];
-            const likesData = [];
-            const dislikesData = [];
+            const avgRatings = [];
+            const totalRatings = [];
             const tooltipData = [];
 
             articlesData.forEach((article) => {
                 labels.push(article.title);
-                likesData.push(article.likes);
-                dislikesData.push(article.dislikes);
+                const avg = article.average_rating ? parseFloat(article.average_rating) : 0;
+                avgRatings.push(avg);
+                totalRatings.push(article.total_ratings || 0);
                 tooltipData.push({
                     title: article.title,
-                    likes: article.likes,
-                    dislikes: article.dislikes,
-                    total: article.likes + article.dislikes
+                    average: avg.toFixed(1),
+                    total: article.total_ratings || 0
                 });
             });
 
-            return { labels, likesData, dislikesData, tooltipData };
+            return { labels, avgRatings, totalRatings, tooltipData };
         }
 
         function populateArticlesList(articlesData) {
-            const articlesList = document.getElementById('subcategoryArticlesList');
+            const articlesList = document.getElementById('articlesList');
             
             if (articlesData.length === 0) {
-                articlesList.innerHTML = '<div style="padding: 2rem; text-align: center; color: #9CA3AF; font-size: 0.875rem;">No articles in this subcategory</div>';
+                articlesList.innerHTML = '<div style="padding: 2rem; text-align: center; color: #9CA3AF; font-size: 0.875rem;">No articles in this category</div>';
                 return;
             }
 
             let html = '<div style="display: flex; flex-direction: column;">';
             articlesData.forEach((article, index) => {
-                const total = article.likes + article.dislikes;
                 const isLast = index === articlesData.length - 1;
+                const avgRating = article.average_rating ? parseFloat(article.average_rating) : 0;
+                const stars = Math.round(avgRating * 2) / 2; // Round to nearest 0.5
+                const fullStars = Math.floor(stars);
+                const hasHalfStar = stars % 1 !== 0;
+                
+                let starHtml = '';
+                for (let i = 0; i < 5; i++) {
+                    if (i < fullStars) {
+                        starHtml += '⭐ ';
+                    } else if (i === fullStars && hasHalfStar) {
+                        starHtml += '⭐ ';
+                    } else {
+                        starHtml += '☆ ';
+                    }
+                }
+                
                 html += `
-                    <div style="padding: 1.25rem; ${!isLast ? 'border-bottom: 1px solid #E5E7EB;' : ''} cursor: pointer; transition: background-color 0.2s; user-select: none;" 
-                         onclick="window.location.href='../client/view_article.php?article_id=${article.article_id}';" 
+                    <div style="padding: 1rem; ${!isLast ? 'border-bottom: 1px solid #E5E7EB;' : ''} cursor: pointer; transition: background-color 0.2s; user-select: none;" 
+                         data-article-id="${article.article_id}"
+                         onclick="document.getElementById('feedbackArticleFilter').value = '${article.article_id}'; updateFeedbackChart();"
                          onmouseover="this.style.backgroundColor='#F3F4F6'"
                          onmouseout="this.style.backgroundColor='transparent'">
-                        <h4 style="margin: 0 0 0.75rem 0; font-size: 0.875rem; font-weight: 600; color: #374151; line-height: 1.3; word-break: break-word;">
+                        <h4 style="margin: 0 0 0.5rem 0; font-size: 0.875rem; font-weight: 600; color: #374151; line-height: 1.3; word-break: break-word; max-height: 2.6em; overflow: hidden;">
                             ${article.title}
                         </h4>
-                        <div style="display: flex; gap: 1.5rem; font-size: 0.8rem; color: #6B7280; flex-wrap: wrap;">
-                            <span style="color: #3fdda8; font-weight: 500; display: flex; align-items: center; gap: 0.375rem;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 1024 1024"><path fill="currentColor" d="M885.9 533.7c16.8-22.2 26.1-49.4 26.1-77.7c0-44.9-25.1-87.4-65.5-111.1a67.67 67.67 0 0 0-34.3-9.3H572.4l6-122.9c1.4-29.7-9.1-57.9-29.5-79.4A106.62 106.62 0 0 0 471 99.9c-52 0-98 35-111.8 85.1l-85.9 311H144c-17.7 0-32 14.3-32 32v364c0 17.7 14.3 32 32 32h601.3c9.2 0 18.2-1.8 26.5-5.4c47.6-20.3 78.3-66.8 78.3-118.4c0-12.6-1.8-25-5.4-37c16.8-22.2 26.1-49.4 26.1-77.7c0-12.6-1.8-25-5.4-37c16.8-22.2 26.1-49.4 26.1-77.7c-.2-12.6-2-25.1-5.6-37.1M184 852V568h81v284zm636.4-353l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 16.5-7.2 32.2-19.6 43l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 16.5-7.2 32.2-19.6 43l-21.9 19l13.9 25.4a56.2 56.2 0 0 1 6.9 27.3c0 22.4-13.2 42.6-33.6 51.8H329V564.8l99.5-360.5a44.1 44.1 0 0 1 42.2-32.3c7.6 0 15.1 2.2 21.1 6.7c9.9 7.4 15.2 18.6 14.6 30.5l-9.6 198.4h314.4C829 418.5 840 436.9 840 456c0 16.5-7.2 32.1-19.6 43"/></svg>
-                                ${article.likes} Likes
-                            </span>
-                            <span style="color: #e65f5f; font-weight: 500; display: flex; align-items: center; gap: 0.375rem;">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 1024 1024"><path fill="currentColor" d="M885.9 490.3c3.6-12 5.4-24.4 5.4-37c0-28.3-9.3-55.5-26.1-77.7c3.6-12 5.4-24.4 5.4-37c0-28.3-9.3-55.5-26.1-77.7c3.6-12 5.4-24.4 5.4-37c0-51.6-30.7-98.1-78.3-118.4a66.1 66.1 0 0 0-26.5-5.4H144c-17.7 0-32 14.3-32 32v364c0 17.7 14.3 32 32 32h129.3l85.8 310.8C372.9 889 418.9 924 470.9 924c29.7 0 57.4-11.8 77.9-33.4c20.5-21.5 31-49.7 29.5-79.4l-6-122.9h239.9c12.1 0 23.9-3.2 34.3-9.3c40.4-23.5 65.5-66.1 65.5-111c0-28.3-9.3-55.5-26.1-77.7M184 456V172h81v284zm627.2 160.4H496.8l9.6 198.4c.6 11.9-4.7 23.1-14.6 30.5c-6.1 4.5-13.6 6.8-21.1 6.7a44.28 44.28 0 0 1-42.2-32.3L329 459.2V172h415.4a56.85 56.85 0 0 1 33.6 51.8c0 9.7-2.3 18.9-6.9 27.3l-13.9 25.4l21.9 19a56.76 56.76 0 0 1 19.6 43c0 9.7-2.3 18.9-6.9 27.3l-13.9 25.4l21.9 19a56.76 56.76 0 0 1 19.6 43c0 9.7-2.3 18.9-6.9 27.3l-14 25.5l21.9 19a56.76 56.76 0 0 1 19.6 43c0 19.1-11 37.5-28.8 48.4"/></svg>
-                                ${article.dislikes} Dislikes
-                            </span>
-                            <span style="color: #8c9097;">Total: ${total}</span>
+                        <div style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.8rem; color: #6B7280;">
+                            <span style="font-size: 0.9rem; letter-spacing: 0.05em;">${starHtml}</span>
+                            <span style="color: #1F2937; font-weight: 600;">${avgRating.toFixed(1)}</span>
+                            <span style="color: #9CA3AF;">(${article.total_ratings || 0} reviews)</span>
                         </div>
                     </div>
                 `;
@@ -1179,16 +1181,9 @@ if ($all_categories) {
                     labels: chartData.labels,
                     datasets: [
                         {
-                            label: 'Likes',
-                            data: chartData.likesData,
-                            backgroundColor: '#34cf9b',
-                            borderRadius: 4,
-                            borderSkipped: false
-                        },
-                        {
-                            label: 'Dislikes',
-                            data: chartData.dislikesData,
-                            backgroundColor: '#f46161',
+                            label: 'Average Star Rating',
+                            data: chartData.avgRatings,
+                            backgroundColor: '#FFD700',
                             borderRadius: 4,
                             borderSkipped: false
                         }
@@ -1228,32 +1223,26 @@ if ($all_categories) {
                                     const index = context.dataIndex;
                                     const data = chartData.tooltipData[index];
                                     if (!data) return '';
-                                    
-                                    if (context.datasetIndex === 0) {
-                                        return `Likes: ${data.likes}`;
-                                    } else {
-                                        return `Dislikes: ${data.dislikes}`;
-                                    }
+                                    return `⭐ ${data.average}/5`;
                                 },
                                 footer: function(context) {
                                     const index = context[0].dataIndex;
                                     const data = chartData.tooltipData[index];
                                     if (!data) return '';
-                                    return `Total Feedback: ${data.total}`;
+                                    return `Total Ratings: ${data.total}`;
                                 }
                             }
                         }
                     },
                     scales: {
                         x: {
-                            stacked: true,
                             beginAtZero: true,
+                            max: 5,
                             ticks: {
                                 stepSize: 1
                             }
                         },
                         y: {
-                            stacked: true
                         }
                     }
                 }

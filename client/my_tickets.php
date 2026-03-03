@@ -1,11 +1,8 @@
 <?php
 session_start();
 
-// Redirect if not logged in
-if (!isset($_SESSION['client_id'])) {
-    header('Location: userlogin.php');
-    exit();
-}
+// Optional login - users can view tickets even without logging in
+// Logged-in users see their own tickets
 
 include 'connect.php';
 

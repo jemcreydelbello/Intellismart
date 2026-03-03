@@ -57,22 +57,8 @@ try {
 
         if ($result && $result->num_rows > 0) {
             $article = $result->fetch_assoc();
-            
-            // Fetch category_id from subcategory_id if available
-            $category_id = 0;
-            if (!empty($article['subcategory_id'])) {
-                $cat_lookup_sql = "SELECT category_id FROM subcategories WHERE subcategory_id = ?";
-                $cat_lookup_stmt = $conn->prepare($cat_lookup_sql);
-                $cat_lookup_stmt->bind_param('i', $article['subcategory_id']);
-                $cat_lookup_stmt->execute();
-                $cat_lookup_result = $cat_lookup_stmt->get_result();
-                if ($cat_lookup_result && $cat_lookup_result->num_rows > 0) {
-                    $cat_row = $cat_lookup_result->fetch_assoc();
-                    $category_id = intval($cat_row['category_id']);
-                }
-                $cat_lookup_stmt->close();
-            }
-            $article['category_id'] = $category_id;
+            // Directly use category_id from ARTICLES table
+            $article['category_id'] = isset($article['category_id']) ? intval($article['category_id']) : 0;
             
             // Fetch tags for this article
             $tags_sql = "SELECT t.tag_id, t.tag_name FROM tags t 
@@ -161,7 +147,6 @@ try {
         $category = $_POST['category'] ?? '';
         $subcategory_id = isset($_POST['subcategory_id']) ? intval($_POST['subcategory_id']) : 0;
         $type = $_POST['type'] ?? 'standard';
-        $status = $_POST['status'] ?? 'Publish';  // Get status from form
 
         // If category_id was provided, look up the category name
         if ($category_id > 0) {
@@ -178,28 +163,11 @@ try {
             echo json_encode(['success' => false, 'message' => 'Please fill in all required fields.']);
             exit();
         }
-        
-        // If subcategory_id wasn't sent, try to look it up from the subcategory_name
-        if ($subcategory_id <= 0 && !empty($category)) {
-            $lookup_sql = "SELECT subcategory_id FROM subcategories WHERE subcategory_name = ?";
-            $lookup_stmt = $conn->prepare($lookup_sql);
-            if ($lookup_stmt) {
-                $lookup_stmt->bind_param('s', $category);
-                $lookup_stmt->execute();
-                $lookup_result = $lookup_stmt->get_result();
-                if ($lookup_result && $lookup_result->num_rows > 0) {
-                    $lookup_row = $lookup_result->fetch_assoc();
-                    $subcategory_id = intval($lookup_row['subcategory_id']);
-                }
-                $lookup_stmt->close();
-            }
-        }
 
         // Escape inputs
         $title = $conn->real_escape_string($title);
         $category = $conn->real_escape_string($category);
         $type = $conn->real_escape_string($type);
-        $status = $conn->real_escape_string($status);  // Escape status
         
         // Handle file uploads for step-by-step articles - collect all step images
         $article_images = [];
@@ -446,26 +414,22 @@ try {
                 $sql = "UPDATE ARTICLES SET
                             title = '$title',
                             content = '$content',
-                            category = '$category',
+                            category_id = $category_id,
                             admin_id = $author_id,
                             article_type = '$article_type',
                             article_image = '$article_image_escaped',
                             article_date = NOW(),
-                            subcategory_id = $subcategory_id,
-                            introduction = '$introduction_escaped',
-                            status = '$status'
+                            introduction = '$introduction_escaped'
                         WHERE article_id = $id";
             } else {
                 $sql = "UPDATE ARTICLES SET
                             title = '$title',
                             content = '$content',
-                            category = '$category',
+                            category_id = $category_id,
                             admin_id = $author_id,
                             article_type = '$article_type',
                             article_image = '$article_image_escaped',
-                            article_date = NOW(),
-                            subcategory_id = $subcategory_id,
-                            status = '$status'
+                            article_date = NOW()
                         WHERE article_id = $id";
             }
         } else {
@@ -473,24 +437,20 @@ try {
                 $sql = "UPDATE ARTICLES SET
                             title = '$title',
                             content = '$content',
-                            category = '$category',
+                            category_id = $category_id,
                             admin_id = $author_id,
                             article_type = '$article_type',
                             article_date = NOW(),
-                            subcategory_id = $subcategory_id,
-                            introduction = '$introduction_escaped',
-                            status = '$status'
+                            introduction = '$introduction_escaped'
                         WHERE article_id = $id";
             } else {
                 $sql = "UPDATE ARTICLES SET
                             title = '$title',
                             content = '$content',
-                            category = '$category',
+                            category_id = $category_id,
                             admin_id = $author_id,
                             article_type = '$article_type',
-                            article_date = NOW(),
-                            subcategory_id = $subcategory_id,
-                            status = '$status'
+                            article_date = NOW()
                         WHERE article_id = $id";
             }
         }
@@ -611,13 +571,35 @@ try {
             $tag_ids = $_POST['tags'];
             $tags = array_filter(array_map('intval', explode(',', $tag_ids)));
             
-            if (count($tags) <= 3 && !empty($tags)) {
-                // Insert article-tag mappings for each selected tag_id
+            // Insert article-tag mappings for each selected tag_id (no limit)
+            if (!empty($tags)) {
                 foreach ($tags as $tag_id) {
                     $insert_sql = "INSERT INTO article_tags (article_id, tag_id) VALUES (?, ?)";
                     $stmt = $conn->prepare($insert_sql);
                     $stmt->bind_param('ii', $id, $tag_id);
                     $stmt->execute();
+                }
+            }
+        }
+
+        // Handle staged attachments for edited articles
+        if (!empty($_POST['staged_attachments'])) {
+            $staged_data = json_decode($_POST['staged_attachments'], true);
+            if (is_array($staged_data) && count($staged_data) > 0) {
+                foreach ($staged_data as $attachment) {
+                    // Insert attachment record for the article
+                    $filename = $conn->real_escape_string($attachment['filename'] ?? '');
+                    $original_filename = $conn->real_escape_string($attachment['original_filename'] ?? '');
+                    $file_size = intval($attachment['file_size'] ?? 0);
+                    $file_type = $conn->real_escape_string($attachment['file_type'] ?? '');
+                    
+                    $insert_sql = "INSERT INTO article_attachments (article_id, filename, original_filename, file_size, file_type, uploaded_at) 
+                                   VALUES (?, ?, ?, ?, ?, NOW())";
+                    $stmt = $conn->prepare($insert_sql);
+                    if ($stmt) {
+                        $stmt->bind_param('issss', $id, $filename, $original_filename, $file_size, $file_type);
+                        $stmt->execute();
+                    }
                 }
             }
         }

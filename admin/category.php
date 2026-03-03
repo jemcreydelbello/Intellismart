@@ -6,37 +6,7 @@ if (!isset($_SESSION['admin_id'])) {
 }
 include 'db.php';
 
-// Handle AJAX request to get subcategories for a category
-if (isset($_GET['action']) && $_GET['action'] == 'get_subcategories' && isset($_GET['category_id'])) {
-    header('Content-Type: application/json');
-    $category_id = (int)$_GET['category_id'];
-    
-    // Get subcategories for this category
-    $sql = "SELECT subcategory_id, subcategory_name, description_, created_at 
-            FROM subcategories 
-            WHERE category_id = $category_id
-            ORDER BY created_at DESC";
-    
-    $result = $conn->query($sql);
-    $subcategories = [];
-    
-    if ($result && $result->num_rows > 0) {
-        while ($row = $result->fetch_assoc()) {
-            $subcategories[] = [
-                'subcategory_id' => $row['subcategory_id'],
-                'subcategory_name' => $row['subcategory_name'],
-                'description' => $row['description_'],
-                'created_date' => date('M d, Y', strtotime($row['created_at']))
-            ];
-        }
-    }
-    
-    echo json_encode([
-        'success' => true,
-        'subcategories' => $subcategories
-    ]);
-    exit();
-}
+// Subcategory AJAX endpoint removed
 
 // Handle AJAX request to get articles for a category
 if (isset($_GET['action']) && $_GET['action'] == 'get_articles' && isset($_GET['category_id'])) {
@@ -102,7 +72,7 @@ $message = '';
 $message_type = '';
 $search = isset($_GET['search']) ? $_GET['search'] : '';
 $sort_by = isset($_GET['sort_by']) ? $_GET['sort_by'] : 'date_desc';
-$filter_articles = isset($_GET['filter_articles']) ? $_GET['filter_articles'] : 'all';
+$filter_articles = 'all'; // Filter removed - always show all categories
 
 // Pagination settings
 $per_page = isset($_GET['per_page']) ? (int)$_GET['per_page'] : 5;
@@ -261,9 +231,8 @@ $categories_sql = "SELECT
                     c.category_name,
                     c.description_,
                     c.created_at,
-                    COUNT(s.subcategory_id) as article_count
+                    (SELECT COUNT(*) FROM ARTICLES a WHERE a.category_id = c.category_id) as article_count
                 FROM CATEGORIES c
-                LEFT JOIN subcategories s ON c.category_id = s.category_id
                 WHERE 1=1";
 
 if (!empty($search)) {
@@ -840,15 +809,6 @@ $categories_result = $conn->query($categories_sql);
                     </select>
                 </div>
 
-                <div class="filter-group">
-                    <label for="filterArticles">Filter:</label>
-                    <select id="filterArticles" onchange="applyFilters()">
-                        <option value="all" <?= $filter_articles === 'all' ? 'selected' : '' ?>>All Subcategories</option>
-                        <option value="with_articles" <?= $filter_articles === 'with_articles' ? 'selected' : '' ?>>With Subcategory</option>
-                        <option value="without_articles" <?= $filter_articles === 'without_articles' ? 'selected' : '' ?>>Without Subcategory</option>
-                    </select>
-                </div>
-
                 <button type="button" class="new-article-btn" onclick="openAddCategoryModal()">
                     <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
                         <path d="M10 4V16M4 10H16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
@@ -860,7 +820,7 @@ $categories_result = $conn->query($categories_sql);
             <div class="category-explorer">
                 <?php 
                     $total_categories = $categories_result ? $categories_result->num_rows : 0;
-                    if ($search || $sort_by !== 'date_desc' || $filter_articles !== 'all'):
+                    if ($search || $sort_by !== 'date_desc'):
                 ?>
                 <div class="results-info">
                     Showing <?= $total_categories ?> 
@@ -875,7 +835,7 @@ $categories_result = $conn->query($categories_sql);
                         <?php while($row = $categories_result->fetch_assoc()): ?>
                         <div class="category-row-wrapper">
                             <div class="category-row">
-                                <a href="#" onclick="navigateToSubcategories(<?= $row['category_id'] ?>, '<?= htmlspecialchars(addslashes($row['category_name'])) ?>'); return false;" style="display: flex; align-items: center; gap: 1rem; flex: 1; text-decoration: none; color: inherit; cursor: pointer;">
+                                <a href="#" onclick="navigateToArticles(<?= $row['category_id'] ?>, '<?= htmlspecialchars(addslashes($row['category_name'])) ?>'); return false;" style="display: flex; align-items: center; gap: 1rem; flex: 1; text-decoration: none; color: inherit; cursor: pointer;">
                                     <div class="category-icon">
                                         <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path fill="#62605d" fill-rule="evenodd" d="M2.07 5.258C2 5.626 2 6.068 2 6.95V14c0 3.771 0 5.657 1.172 6.828S6.229 22 10 22h4c3.771 0 5.657 0 6.828-1.172S22 17.771 22 14v-2.202c0-2.632 0-3.949-.77-4.804a3 3 0 0 0-.224-.225C20.151 6 18.834 6 16.202 6h-.374c-1.153 0-1.73 0-2.268-.153a4 4 0 0 1-.848-.352C12.224 5.224 11.816 4.815 11 4l-.55-.55c-.274-.274-.41-.41-.554-.53a4 4 0 0 0-2.18-.903C7.53 2 7.336 2 6.95 2c-.883 0-1.324 0-1.692.07A4 4 0 0 0 2.07 5.257M12.25 10a.75.75 0 0 1 .75-.75h5a.75.75 0 0 1 0 1.5h-5a.75.75 0 0 1-.75-.75" clip-rule="evenodd"/></svg>
                                     </div>
@@ -889,7 +849,7 @@ $categories_result = $conn->query($categories_sql);
                                         </p>
                                     </div>
                                     <div class="category-meta">
-                                        <span class="article-count"><?= $row['article_count'] ?> subcategor<?= $row['article_count'] <= 1 ? 'y' : 'ies' ?></span>
+                                        <!-- Subcategory count removed -->
                                     </div>
                                 </a>
                                 <div class="category-actions">
@@ -920,7 +880,11 @@ $categories_result = $conn->query($categories_sql);
                     <div class="table-footer-left">
                         <span>Showing data</span>
                         <select class="per-page-select" onchange="changePerPage(this.value)">
-                            <option value="5" <?php echo $per_page == 5 ? 'selected' : ''; ?>>5</option>
+                            <option value="10" <?php echo $per_page == 10 ? 'selected' : ''; ?>>10</option>
+                            <option value="20" <?php echo $per_page == 20 ? 'selected' : ''; ?>>20</option>
+                            <option value="30" <?php echo $per_page == 30 ? 'selected' : ''; ?>>30</option>
+                            <option value="40" <?php echo $per_page == 40 ? 'selected' : ''; ?>>40</option>
+                            <option value="50" <?php echo $per_page == 50 ? 'selected' : ''; ?>>50</option>
                         </select>
                         <span>out of <?php echo $total_records; ?> entries found</span>
                     </div>
@@ -1007,10 +971,11 @@ $categories_result = $conn->query($categories_sql);
                             <div class="table-footer-left">
                                 <span>Showing data</span>
                                 <select class="per-page-select" id="subcatPerPage" onchange="changeSubcatPerPage(this.value)">
-                                    <option value="15">15</option>
-                                    <option value="25">25</option>
-                                    <option value="50">50</option>
-                                    <option value="100">100</option>
+                                    <option value="10" <?php echo isset($_SESSION['subcat_per_page']) && $_SESSION['subcat_per_page'] == 10 ? 'selected' : ''; ?>>10</option>
+                                    <option value="20" <?php echo isset($_SESSION['subcat_per_page']) && $_SESSION['subcat_per_page'] == 20 ? 'selected' : ''; ?>>20</option>
+                                    <option value="30" <?php echo isset($_SESSION['subcat_per_page']) && $_SESSION['subcat_per_page'] == 30 ? 'selected' : ''; ?>>30</option>
+                                    <option value="40" <?php echo isset($_SESSION['subcat_per_page']) && $_SESSION['subcat_per_page'] == 40 ? 'selected' : ''; ?>>40</option>
+                                    <option value="50" <?php echo isset($_SESSION['subcat_per_page']) && $_SESSION['subcat_per_page'] == 50 ? 'selected' : ''; ?>>50</option>
                                 </select>
                                 <span>out of <span id="subcatTotalRecords">0</span> entries found</span>
                             </div>
@@ -1231,10 +1196,10 @@ $categories_result = $conn->query($categories_sql);
 
     <script src="modal.js"></script>
     <script>
-        // Function to navigate to subcategories and set category context
-        function navigateToSubcategories(categoryId, categoryName) {
+        // Function to navigate to articles for a category
+        function navigateToArticles(categoryId, categoryName) {
             setCategoryContext(categoryName);
-            window.location.href = 'subcategories.php?category_id=' + categoryId;
+            window.location.href = 'articles.php?filter_main_category=' + categoryId;
         }
 
         const searchInput = document.getElementById('searchInput');
@@ -1244,12 +1209,10 @@ $categories_result = $conn->query($categories_sql);
         function applyFilters() {
             const search = searchInput.value.trim();
             const sortBy = document.getElementById('sortBy').value;
-            const filterArticles = document.getElementById('filterArticles').value;
 
             const params = new URLSearchParams();
             if (search) params.append('search', search);
             if (sortBy !== 'date_desc') params.append('sort_by', sortBy);
-            if (filterArticles !== 'all') params.append('filter_articles', filterArticles);
 
             const url = 'category.php' + (params.toString() ? '?' + params.toString() : '');
             window.location.href = url;
@@ -1361,42 +1324,49 @@ $categories_result = $conn->query($categories_sql);
             document.body.style.overflow = 'hidden';
         }
 
+        // Wrap all assignments in openEditCategoryModal with element existence checks
         function openEditCategoryModal(categoryId, categoryName, description, categoryImage) {
-            document.getElementById('categoryModalTitle').textContent = 'Edit Category';
-            document.getElementById('categorySubmitBtn').textContent = 'Update Category';
-            document.getElementById('categoryAction').value = 'edit';
-            document.getElementById('categoryId').value = categoryId;
-            document.getElementById('categoryName').value = categoryName;
-            document.getElementById('categoryDescription').value = description;
-            
+            const modalTitle = document.getElementById('categoryModalTitle');
+            if (modalTitle) modalTitle.textContent = 'Edit Category';
+            const submitBtn = document.getElementById('categorySubmitBtn');
+            if (submitBtn) submitBtn.textContent = 'Update Category';
+            const actionInput = document.getElementById('categoryAction');
+            if (actionInput) actionInput.value = 'edit';
+            const idInput = document.getElementById('categoryId');
+            if (idInput) idInput.value = categoryId;
+            const nameInput = document.getElementById('categoryName');
+            if (nameInput) nameInput.value = categoryName;
+            const descInput = document.getElementById('categoryDescription');
+            if (descInput) descInput.value = description;
             // Clear previous file input
-            document.getElementById('categoryFile').value = '';
-            
+            const fileInput = document.getElementById('categoryFile');
+            if (fileInput) fileInput.value = '';
             // Display current image if exists
             const imagePreviewDiv = document.getElementById('categoryImagePreview');
-            if (categoryImage && categoryImage.length > 0) {
-                const fileName = categoryImage.split('/').pop();
-                const isImage = /\.(jpg|jpeg|png|gif|bmp|webp)$/i.test(fileName);
-                
-                if (isImage) {
-                    imagePreviewDiv.innerHTML = `
-                        <img src="${categoryImage}" style="max-width: 100%; height: auto; max-height: 200px; border-radius: 6px; border: 1px solid #E5E7EB; margin-bottom: 0.75rem; cursor: pointer;" onclick="window.open('${categoryImage}', '_blank')" title="Click to view full size">
-                        <div style="font-size: 0.75rem; color: #9CA3AF; margin-top: 0.5rem;">Upload a new file to replace it</div>
-                    `;
+            if (imagePreviewDiv) {
+                if (categoryImage && categoryImage.length > 0) {
+                    const fileName = categoryImage.split('/').pop();
+                    const isImage = /\.(jpg|jpeg|png|gif|bmp|webp)$/i.test(fileName);
+                    if (isImage) {
+                        imagePreviewDiv.innerHTML = `
+                            <img src="${categoryImage}" style="max-width: 100%; height: auto; max-height: 200px; border-radius: 6px; border: 1px solid #E5E7EB; margin-bottom: 0.75rem; cursor: pointer;" onclick="window.open('${categoryImage}', '_blank')" title="Click to view full size">
+                            <div style="font-size: 0.75rem; color: #9CA3AF; margin-top: 0.5rem;">Upload a new file to replace it</div>
+                        `;
+                    } else {
+                        imagePreviewDiv.innerHTML = `
+                            <div style="font-size: 0.75rem; color: #6B7280; margin-bottom: 0.5rem;"><strong>Current file:</strong></div>
+                            <a href="${categoryImage}" target="_blank" style="color: #3B82F6; text-decoration: underline; font-size: 0.875rem;">
+                                ${fileName}
+                            </a>
+                            <div style="font-size: 0.75rem; color: #9CA3AF; margin-top: 0.5rem;">Upload a new file to replace it</div>
+                        `;
+                    }
                 } else {
-                    imagePreviewDiv.innerHTML = `
-                        <div style="font-size: 0.75rem; color: #6B7280; margin-bottom: 0.5rem;"><strong>Current file:</strong></div>
-                        <a href="${categoryImage}" target="_blank" style="color: #3B82F6; text-decoration: underline; font-size: 0.875rem;">
-                            ${fileName}
-                        </a>
-                        <div style="font-size: 0.75rem; color: #9CA3AF; margin-top: 0.5rem;">Upload a new file to replace it</div>
-                    `;
+                    imagePreviewDiv.innerHTML = '<div style="font-size: 0.75rem; color: #9CA3AF;">No file uploaded yet</div>';
                 }
-            } else {
-                imagePreviewDiv.innerHTML = '<div style="font-size: 0.75rem; color: #9CA3AF;">No file uploaded yet</div>';
             }
-            
-            document.getElementById('categoryModalOverlay').classList.add('active');
+            const modalOverlay = document.getElementById('categoryModalOverlay');
+            if (modalOverlay) modalOverlay.classList.add('active');
             document.body.style.overflow = 'hidden';
         }
 

@@ -79,12 +79,11 @@ CREATE TABLE `articles` (
   `article_id` int(11) NOT NULL,
   `title` varchar(255) NOT NULL,
   `content` text NOT NULL,
-  `category` varchar(100) NOT NULL,
+  `category_id` int(11) NOT NULL,
   `article_image` varchar(255) DEFAULT NULL,
   `article_date` datetime DEFAULT current_timestamp(),
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `article_type` varchar(100) DEFAULT NULL,
-  `subcategory_id` int(11) DEFAULT NULL,
   `introduction` text DEFAULT NULL,
   `status` enum('Publish','Published') NOT NULL DEFAULT 'Publish',
   `admin_id` int(11)
@@ -94,7 +93,7 @@ CREATE TABLE `articles` (
 -- Dumping data for table `articles`
 --
 
-INSERT INTO `articles` (`article_id`, `title`, `content`, `category`, `article_image`, `article_date`, `created_at`, `article_type`, `subcategory_id`, `introduction`, `status`, `admin_id`) VALUES
+-- Update your INSERT statements to use category_id instead of category and subcategory_id.
 (156, 'How to Cancel a Change of Schedule Request', 'Step 1: Navigate to the Change of Schedule Modules\n<p>After logging in, locate the&nbsp;<strong>\"Change of Schedule\"</strong>&nbsp;option in the sidebar menu under&nbsp;<strong>Applications</strong>&nbsp;and click on it.</p>\n\nStep 2: Find Your Request in \'My Requests\'\n<p>On the main page, find the request you wish to cancel in the&nbsp;<strong>\"My Requests\"</strong>&nbsp;table. Click on its row to view the full details.</p>\n\nStep 3: View Request Details and Click \'Cancel Request\'\n<p>The request details page will open. Review the&nbsp;<strong>Overview</strong>&nbsp;and&nbsp;<strong>Detailed Information</strong>. At the bottom of the page, click the&nbsp;<strong>\"Cancel Request\"</strong>&nbsp;button.</p>\n\nStep 4: Confirm the Cancellation\n<p>A confirmation dialog will appear, showing the request summary. To proceed with cancellation, click the&nbsp;<strong>\"Cancel Request\"</strong>&nbsp;button in the dialog. To keep the request, click&nbsp;<strong>\"Back\"</strong>.</p>\n\nStep 5: Request Successfully Cancelled\n<p>A success message will confirm that your COS request has been cancelled. Click&nbsp;<strong>\"Done\"</strong>. The request status in your&nbsp;<strong>\"My Requests\"</strong>&nbsp;table will now show as&nbsp;<strong>Cancelled.</strong></p>', 'Change of Schedule', '{\"1\":\"article_1770268401_698426f180c3c.png\",\"2\":\"article_1770268401_698426f1810e2.png\",\"3\":\"article_1770268401_698426f18151a.png\",\"4\":\"article_1770268401_698426f18190c.png\",\"5\":\"article_1770268401_698426f181e49.png\"}', '2026-02-09', '2026-02-05 05:13:21', 'step_by_step', 17, '<p>Follow these steps to cancel a pending Change of Schedule (COS) request that has not yet been approved.</p>', 'Published', 1),
 (158, 'Who can approve my schedule change request?', 'Q: <p>Who needs to approve my Change of Schedule request after I submit it?</p><p><br></p>\n\nA: <p>All Change of Schedule requests follow a defined workflow for approval. After you submit your request, it is automatically routed to your designated approver (typically your direct supervisor or manager) within the HRDOTNET system. You can track the real-time status (e.g., \"Pending,\" \"Reviewed,\" \"Approved\") in the&nbsp;<strong>\'My Requests\'</strong>&nbsp;table and see any approval reasons in the&nbsp;<strong>Detailed Information</strong>&nbsp;section of your request.</p><p> </p><p> </p>', 'Change of Schedule', NULL, '2026-02-05', '2026-02-05 05:17:29', 'simple_question', 17, NULL, 'Publish', 1),
 (159, 'Can I edit a request after it\'s approved?', 'Q: <p>Can I edit or cancel my Change of Schedule request after it has been approved?</p><p> </p><p> </p>\n\nA: <p>No. Once a Change of Schedule request has been&nbsp;<strong>approved</strong>, it is considered final and locked in the system. You can only&nbsp;<strong>edit</strong>&nbsp;or&nbsp;<strong>cancel</strong>&nbsp;a request while its status is still&nbsp;<strong>pending</strong>&nbsp;(e.g., \"Filed\" or \"For Review\"). Please review your request carefully before submitting it.</p>', 'Change of Schedule', NULL, '2026-02-05', '2026-02-05 05:17:55', 'simple_question', 17, NULL, 'Publish', 1),
@@ -142,6 +141,7 @@ CREATE TABLE `article_feedback` (
   `article_id` int(11) NOT NULL,
   `is_helpful` tinyint(1) NOT NULL,
   `admin_id` int(11) DEFAULT NULL,
+  `visitor_token` varchar(255) DEFAULT NULL COMMENT 'Unique token to prevent duplicate votes from same visitor',
   `created_at` timestamp NOT NULL DEFAULT current_timestamp()
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
@@ -354,28 +354,7 @@ INSERT INTO `google_oauth_users` (`oauth_id`, `google_id`, `email`, `user_name`,
 -- Table structure for table `subcategories`
 --
 
-CREATE TABLE `subcategories` (
-  `subcategory_id` int(11) NOT NULL,
-  `category_id` int(11) NOT NULL,
-  `subcategory_name` varchar(255) NOT NULL,
-  `description_` text DEFAULT NULL,
-  `created_by` int(11) DEFAULT NULL,
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
---
--- Dumping data for table `subcategories`
---
-
-INSERT INTO `subcategories` (`subcategory_id`, `category_id`, `subcategory_name`, `description_`, `created_by`, `created_at`) VALUES
-(17, 56, 'Change of Schedule', 'Articles related to requesting temporary or permanent changes to your standard working hours or workdays.', 1, '2026-02-05 04:29:53'),
-(18, 56, 'Leave', 'Guides for applying for, canceling, and tracking different types of approved time off (e.g., Vacation, Sick, Bereavement Leave).', 1, '2026-02-05 04:30:03'),
-(19, 56, 'Official Business', 'Instructions for filing and obtaining approval for periods when you are working off-site for company-related duties.', 1, '2026-02-05 04:30:13'),
-(20, 56, 'Missed Log', 'Step-by-step solutions for correcting your daily attendance record if you forget to clock in or out.', 1, '2026-02-05 04:30:26'),
-(21, 56, 'Overtime', 'Articles on how to properly request, report, and get approval for overtime work.', 1, '2026-02-05 04:30:44'),
-(22, 56, 'Offset', 'Information on the policy and process for offsetting undertime hours by working extra hours on another scheduled day.', 1, '2026-02-05 04:30:58'),
-(23, 56, 'Compensatory Time Off', 'Guides on how to earn and use Compensatory Time Off, which is paid time off granted in lieu of overtime pay.', 1, '2026-02-05 04:31:10'),
-(24, 60, 'fef', 'wfwef', 5, '2026-02-09 03:42:39');
 
 -- --------------------------------------------------------
 
@@ -476,7 +455,8 @@ ALTER TABLE `article_attachments`
 --
 ALTER TABLE `article_feedback`
   ADD PRIMARY KEY (`rating_id`),
-  ADD UNIQUE KEY `unique_feedback` (`article_id`,`admin_id`);
+  ADD UNIQUE KEY `unique_visitor_feedback` (`article_id`,`visitor_token`),
+  ADD KEY `idx_visitor_token` (`visitor_token`);
 
 --
 -- Indexes for table `article_qa`
@@ -629,7 +609,7 @@ ALTER TABLE `activity_logs`
 -- Constraints for table `articles`
 --
 ALTER TABLE `articles`
-  ADD CONSTRAINT `articles_ibfk_2` FOREIGN KEY (`subcategory_id`) REFERENCES `subcategories` (`subcategory_id`) ON DELETE SET NULL;
+
 
 --
 -- Constraints for table `article_attachments`

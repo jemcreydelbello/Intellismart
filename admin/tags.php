@@ -603,7 +603,11 @@ $tags_result = $conn->query($tags_sql);
                     <div class="table-footer-left">
                         <span>Showing data</span>
                         <select class="per-page-select" onchange="changePerPage(this.value)">
-                            <option value="12" <?php echo $per_page == 12 ? 'selected' : ''; ?>>12</option>
+                            <option value="10" <?php echo $per_page == 10 ? 'selected' : ''; ?>>10</option>
+                            <option value="20" <?php echo $per_page == 20 ? 'selected' : ''; ?>>20</option>
+                            <option value="30" <?php echo $per_page == 30 ? 'selected' : ''; ?>>30</option>
+                            <option value="40" <?php echo $per_page == 40 ? 'selected' : ''; ?>>40</option>
+                            <option value="50" <?php echo $per_page == 50 ? 'selected' : ''; ?>>50</option>
                         </select>
                         <span>out of <?php echo $total_records; ?> entries found</span>
                     </div>

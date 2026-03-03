@@ -80,7 +80,7 @@
 
         <!-- Bottom Section - Copyright -->
         <div class="text-center">
-            <p class="text-xs text-white text-[14px]">&copy; 2026 Hrdotnet Genie. All Rights Reserved.</p>
+            <p class="text-xs text-white text-[14px]">&copy; 2026 Intellismart Technology Inc FAQ System. All Rights Reserved.</p>
         </div>
     </div>
 </footer>

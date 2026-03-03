@@ -1,7 +1,10 @@
 <?php
 session_start();
 include 'connect.php';
-require_once '../config/google_oauth_config.php';
+
+// reCAPTCHA Configuration
+define('RECAPTCHA_SITE_KEY', '6LeXRUwsAAAAAD_I5j4fH91f637HV_rPW9vPoEek');
+define('RECAPTCHA_SECRET_KEY', '6LeXRUwsAAAAALuJcZZAjYoLaAeK8pxjCFvrw4he');
 
 $error = '';
 

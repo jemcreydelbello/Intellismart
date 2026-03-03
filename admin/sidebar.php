@@ -33,7 +33,7 @@ $pages = [
     'articles.php' => 'Articles',
     'tickets.php' => 'Tickets',
     'activity_logs.php' => 'Activity Logs',
-    'users.php' => 'Users',
+    'users.php' => 'Admin',
     'settings.php' => 'Settings'
 ];
 
@@ -67,18 +67,35 @@ $is_category_section = $current_page === 'category.php' ||
     .sidebar-nav li.active svg rect {
         stroke: white !important;
     }
+
+    .sidebar-header {
+        min-height: 70px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: -2rem;
+        margin-top: -4rem;
+    }
+
+    .sidebar-header > div {
+        display: flex;
+        align-items: center;
+        gap: -1rem;
+    }
+
+    .nav-section {
+        margin-bottom: 0.75rem;
+    }
+
 </style>
 
-<aside class="sidebar">
+<aside class="sidebar" style="min-height: 100%;">
     <div class="sidebar-header">
-        <div style="display: flex; align-items: center; gap: 0.25rem; margin-bottom: 1.5rem;">
-            <img src="assets/img/hr2.png" alt="HR Logo" style="height: 35px; object-fit: contain;">
-            <span style="font-family: 'Yaro Op Black', sans-serif; color: #00AEEF; font-size: 1.4rem; margin-top: 3.5px; margin-left: 0px; white-space: nowrap;">H<span style="font-family: 'Yaro Op Black', sans-serif; color: #f07e32;">R</span></span>
-            <span style="font-family: 'Yaro Op Black', sans-serif; color: #00AEEF; font-size: 1.4rem; margin-top: 3.5px; margin-left: 0px; white-space: nowrap;">Ge<span style="font-family: 'Yaro Op Black', sans-serif; color: #f07e32;">nie</span></span>
+        <div style="margin-bottom: -20px;">
+            <img src="assets/img/Intellismart.jpg" alt="Intellismart Logo" style="height: 40px; object-fit: contain; margin-left: -20px; margin-top: -2px;">
+            <img src="assets/img/smart.png" alt="Input Smart" style="height: 170px; object-fit: contain;">
         </div>
     </div>
-
-    
     <div class="user-profile">
         <div class="profile-picture">
             <img src="<?php echo htmlspecialchars($current_user['admin_image'] ?? $current_user['profile_picture'] ?? 'profile.png'); ?>" alt="Profile">
@@ -88,7 +105,6 @@ $is_category_section = $current_page === 'category.php' ||
             <span class="user-name"><?php echo htmlspecialchars($current_user['full_name'] ?? 'Admin User'); ?></span>
         </div>
     </div>
-
     <nav class="sidebar-nav">
         <h3 class="nav-section">MAIN</h3>
         <ul>
@@ -141,7 +157,7 @@ $is_category_section = $current_page === 'category.php' ||
             <li <?php echo $current_page === 'users.php' ? 'class="active"' : ''; ?>>
                 <a href="users.php">
                     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"><g fill="none" stroke="#484847" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-2.618 2.686-4.5 6-4.5s6 1.882 6 4.5"/><path d="M17 20c0-2.618 2.686-4.5 6-4.5s6 1.882 6 4.5"/><circle cx="19" cy="8" r="3"/></g></svg>
-                    <span>Users</span>
+                    <span>Admin</span>
                 </a>
             </li>
              <li <?php echo $current_page === 'settings.php' ? 'class="active"' : ''; ?>>

@@ -255,7 +255,7 @@ $result = $conn->query($sql);
             background-color: white;
             border-radius: 8px;
             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-            padding: 2rem;
+            padding: 0rem;
         }
 
         /* Pagination Styles */
@@ -502,7 +502,11 @@ $result = $conn->query($sql);
                     <div class="table-footer-left">
                         <span>Showing data</span>
                         <select class="per-page-select" onchange="changePerPage(this.value)">
-                            <option value="5" <?php echo $per_page == 5 ? 'selected' : ''; ?>>5</option>
+                            <option value="10" <?php echo $per_page == 10 ? 'selected' : ''; ?>>10</option>
+                            <option value="20" <?php echo $per_page == 20 ? 'selected' : ''; ?>>20</option>
+                            <option value="30" <?php echo $per_page == 30 ? 'selected' : ''; ?>>30</option>
+                            <option value="40" <?php echo $per_page == 40 ? 'selected' : ''; ?>>40</option>
+                            <option value="50" <?php echo $per_page == 50 ? 'selected' : ''; ?>>50</option>
                         </select>
                         <span>out of <?php echo $total_records; ?> entries found</span>
                     </div>

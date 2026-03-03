@@ -2,43 +2,69 @@
 session_start();
 header('Content-Type: application/json; charset=utf-8');
 
-// Check if user is logged in (CLIENT side)
-if (!isset($_SESSION['client_id'])) {
-    echo json_encode(['success' => false, 'error' => 'Not authenticated']);
-    exit;
-}
-
 include 'connect.php';
 
-// Get user's submitted tickets
-$email = isset($_SESSION['client_email']) ? $conn->real_escape_string($_SESSION['client_email']) : '';
-$client_id = isset($_SESSION['client_id']) ? (int)$_SESSION['client_id'] : 0;
+// Support both logged-in users and guests
+// For guests submitting tickets: we store email in client_email column
+// For logged-in users: we use client_id in submitted_by column
 
-if (empty($email) && $client_id <= 0) {
-    echo json_encode(['success' => false, 'error' => 'Email or Client ID not found in session']);
-    exit;
+$client_id = isset($_SESSION['client_id']) ? (int)$_SESSION['client_id'] : 0;
+$email = isset($_SESSION['client_email']) ? $conn->real_escape_string($_SESSION['client_email']) : '';
+
+// Also check if email is passed via GET parameter (for manual lookups)
+if (empty($email) && isset($_GET['email'])) {
+    $email = filter_var($_GET['email'], FILTER_SANITIZE_EMAIL);
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        echo json_encode(['success' => false, 'error' => 'Invalid email address']);
+        exit;
+    }
+    $email = $conn->real_escape_string($email);
 }
 
-$sql = "SELECT 
-    ticket_id,
-    subject_,
-    description_,
-    status_,
-    category_id,
-    attachment,
-    created_at,
-    date_resolved
-FROM TICKETS 
-WHERE submitted_by = $client_id
-ORDER BY created_at DESC";
+// If email is set, use it as primary lookup method
+if (!empty($email)) {
+    $sql = "SELECT 
+        ticket_id,
+        subject_,
+        description_,
+        status_,
+        category_id,
+        attachment,
+        created_at,
+        date_resolved
+    FROM TICKETS 
+    WHERE client_email = '$email'
+    ORDER BY created_at DESC";
+} elseif ($client_id > 0) {
+    // Fallback to client_id if no email
+    $sql = "SELECT 
+        ticket_id,
+        subject_,
+        description_,
+        status_,
+        category_id,
+        attachment,
+        created_at,
+        date_resolved
+    FROM TICKETS 
+    WHERE submitted_by = $client_id
+    ORDER BY created_at DESC";
+} else {
+    // No way to identify user
+    echo json_encode(['success' => true, 'tickets' => [], 'hasEmail' => false]);
+    exit;
+}
 
 $result = $conn->query($sql);
 
-if ($result && $result->num_rows > 0) {
+if ($result) {
     $tickets = [];
     while ($row = $result->fetch_assoc()) {
-        // Convert "To be Reviewed" to "Pending" for display
-        $status = $row['status_'] === 'To be Reviewed' ? 'Pending' : $row['status_'];
+        // Map status values
+        $status = $row['status_'];
+        if ($status === 'To be Reviewed') {
+            $status = 'Pending';
+        }
         
         $tickets[] = [
             'ticket_id' => $row['ticket_id'],
@@ -51,9 +77,9 @@ if ($result && $result->num_rows > 0) {
             'date_resolved' => $row['date_resolved'] ? date('M d, Y', strtotime($row['date_resolved'])) : null
         ];
     }
-    echo json_encode(['success' => true, 'tickets' => $tickets]);
+    echo json_encode(['success' => true, 'tickets' => $tickets, 'hasEmail' => !empty($email)]);
 } else {
-    echo json_encode(['success' => true, 'tickets' => []]);
+    echo json_encode(['success' => false, 'error' => 'Database error: ' . $conn->error]);
 }
 
 $conn->close();

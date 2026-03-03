@@ -4,11 +4,7 @@ require_once "connect.php";
 
 $is_logged_in = isset($_SESSION['client_id']) && !empty($_SESSION['client_id']);
 
-// Redirect to login if not authenticated
-if (!$is_logged_in) {
-    header("Location: userlogin.php");
-    exit();
-}
+// Optional login - content is accessible to all users
 
 $user_avatar = null;
 $user_name = null;
@@ -56,10 +52,10 @@ if ($is_logged_in) {
     <div class="absolute inset-0 bg-black/40"></div>
     <section class="absolute inset-x-0 inset-y-0 z-20 flex flex-col items-center justify-center px-5">
         <h1 class="text-5xl md:text-6xl font-bold text-white mb-4 text-center drop-shadow-lg">
-            System Architecture & Content Organization
+            System Description
         </h1>
         <p class="text-xl text-white text-center drop-shadow-lg max-w-2xl">
-            Understanding how Hrdotnet Genie organizes information for optimal navigation
+            Understanding how Intellismart FAQ system organizes information to provide quick and accurate answers to employee questions.
         </p>
     </section>
 </div>
@@ -68,8 +64,8 @@ if ($is_logged_in) {
 <section class="bg-gradient-to-b from-gray-50 to-white py-20">
     <div class="px-12">
         <div class="bg-gradient-to-r from-indigo-50 to-blue-50 rounded-2xl p-8 border border-indigo-200 mb-20 max-w-4xl mx-auto">
-            <h3 class="text-2xl font-bold text-gray-900 mb-8 text-center">How to Navigate Hrdotnet Genie</h3>
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+            <h3 class="text-2xl font-bold text-gray-900 mb-8 text-center">How to Navigate Intellismart FAQ System</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
                 <div class="bg-white rounded-lg p-6 border-2 border-indigo-300 shadow-md text-center">
                     <div class="bg-indigo-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
                         <i class="bi bi-house text-2xl text-indigo-600"></i>
@@ -88,17 +84,9 @@ if ($is_logged_in) {
 
                 <div class="bg-white rounded-lg p-6 border-2 border-indigo-300 shadow-md text-center">
                     <div class="bg-indigo-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
-                        <i class="bi bi-diagram-2 text-2xl text-indigo-600"></i>
-                    </div>
-                    <h4 class="font-bold text-gray-900 mb-2">3. Select Subcategory</h4>
-                    <p class="text-sm text-gray-600">Narrow down your topic</p>
-                </div>
-
-                <div class="bg-white rounded-lg p-6 border-2 border-indigo-300 shadow-md text-center">
-                    <div class="bg-indigo-100 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
                         <i class="bi bi-file-earmark text-2xl text-indigo-600"></i>
                     </div>
-                    <h4 class="font-bold text-gray-900 mb-2">4. Read Article</h4>
+                    <h4 class="font-bold text-gray-900 mb-2">3. Read Article</h4>
                     <p class="text-sm text-gray-600">Get your answer</p>
                 </div>
             </div>
@@ -111,43 +99,28 @@ if ($is_logged_in) {
                 <div>
                     <h3 class="text-2xl font-bold text-gray-900 mb-6 text-center">Content Category</h3>
                     
-                    <div class="grid grid-cols-3 gap-8">
+                    <div class="grid grid-cols-2 gap-8">
                         <!-- Category -->
                         <div>
                             <h4 class="text-lg font-bold text-gray-900 mb-4">Category</h4>
                             <ul class="space-y-3 text-sm text-gray-700">
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Short, concise Q&A format articles that provide quick answers</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Frequently asked questions</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Quick answers</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Minimal text</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Easy to scan</li>
-                                <li class="text-xs text-gray-600 italic mt-2">Example: "How do I reset my password?" or "Where do I find my pay stub?"</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>A main classification used to organize related articles within the system</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Group articles based on a common topic, subject, or theme</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Each category may contain multiple articles that discuss specific concerns or provide detailed guidance related to that category.</li>
+                                <li class="text-xs text-gray-600 italic mt-2">Example: "Attendance and Leave Policies" or "Compensation and Benefits"</li>
                             </ul>
                         </div>
 
-                        <!-- Subcategory -->
-                        <div>
-                            <h4 class="text-lg font-bold text-gray-900 mb-4">Subcategory</h4>
-                            <ul class="space-y-3 text-sm text-gray-700">
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Short, concise Q&A format articles that provide quick answers</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Frequently asked questions</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Quick answers</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Minimal text</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Easy to scan</li>
-                                <li class="text-xs text-gray-600 italic mt-2">Example: "How do I reset my password?" or "Where do I find my pay stub?"</li>
-                            </ul>
-                        </div>
 
                         <!-- Article Type -->
                         <div>
-                            <h4 class="text-lg font-bold text-gray-900 mb-4">Article Type</h4>
+                            <h4 class="text-lg font-bold text-gray-900 mb-4">Article</h4>
                             <ul class="space-y-3 text-sm text-gray-700">
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Short, concise Q&A format articles that provide quick answers</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>An informational content entry under a specific category.</li>
                                 <li><i class="bi bi-check text-gray-600 mr-2"></i>Frequently asked questions</li>
                                 <li><i class="bi bi-check text-gray-600 mr-2"></i>Quick answers</li>
                                 <li><i class="bi bi-check text-gray-600 mr-2"></i>Minimal text</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Easy to scan</li>
-                                <li class="text-xs text-gray-600 italic mt-2">Example: "How do I reset my password?" or "Where do I find my pay stub?"</li>
+                                <li class="text-xs text-gray-600 italic mt-2">Example: "What is the company’s policy on late attendance?" or "Employee Code of Conduct Policy"</li>
                             </ul>
                         </div>
                     </div>
@@ -163,11 +136,9 @@ if ($is_logged_in) {
                             <h4 class="text-lg font-bold text-gray-900 mb-4">Simple Question</h4>
                             <ul class="space-y-3 text-sm text-gray-700">
                                 <li><i class="bi bi-check text-gray-600 mr-2"></i>Short, concise Q&A format articles that provide quick answers</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Frequently asked questions</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Quick answers</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Minimal text</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Easy to scan</li>
-                                <li class="text-xs text-gray-600 italic mt-2">Example: "How do I reset my password?" or "Where do I find my pay stub?"</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Direct answers</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Short explanations</li>
+                                
                             </ul>
                         </div>
 
@@ -175,12 +146,10 @@ if ($is_logged_in) {
                         <div>
                             <h4 class="text-lg font-bold text-gray-900 mb-4">Step by Step</h4>
                             <ul class="space-y-3 text-sm text-gray-700">
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Short, concise Q&A format articles that provide quick answers</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Frequently asked questions</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Quick answers</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Minimal text</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Easy to scan</li>
-                                <li class="text-xs text-gray-600 italic mt-2">Example: "How do I reset my password?" or "Where do I find my pay stub?"</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Easy to follow guided steps</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Clear instructions</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>How-to guide</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Has screenshots attached for more visual guidance</li>
                             </ul>
                         </div>
 
@@ -188,12 +157,10 @@ if ($is_logged_in) {
                         <div>
                             <h4 class="text-lg font-bold text-gray-900 mb-4">Standard</h4>
                             <ul class="space-y-3 text-sm text-gray-700">
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Short, concise Q&A format articles that provide quick answers</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Frequently asked questions</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Quick answers</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Detailed and informative articles that explain a topic thoroughly.</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>In-depth info</li>
+                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Informative read</li>
                                 <li><i class="bi bi-check text-gray-600 mr-2"></i>Minimal text</li>
-                                <li><i class="bi bi-check text-gray-600 mr-2"></i>Easy to scan</li>
-                                <li class="text-xs text-gray-600 italic mt-2">Example: "How do I reset my password?" or "Where do I find my pay stub?"</li>
                             </ul>
                         </div>
                     </div>

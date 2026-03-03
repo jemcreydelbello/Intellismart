@@ -16,6 +16,7 @@ $create_admin_table = "CREATE TABLE IF NOT EXISTS admins (
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(100) NOT NULL,
     admin_image VARCHAR(255),
+    status ENUM('active', 'deactivated') DEFAULT 'active',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 )";
@@ -27,35 +28,48 @@ if ($check_admin_image->num_rows === 0) {
     $conn->query("ALTER TABLE admins ADD COLUMN admin_image VARCHAR(255)");
 }
 
-// Check if approved column exists, if not add it
-$check_column = $conn->query("SHOW COLUMNS FROM GOOGLE_OAUTH_USERS LIKE 'approved'");
-if ($check_column->num_rows === 0) {
-    $conn->query("ALTER TABLE GOOGLE_OAUTH_USERS ADD COLUMN approved TINYINT(1) DEFAULT 1");
-}
-
-// Check if registration_date column exists, if not add it
-$check_date = $conn->query("SHOW COLUMNS FROM GOOGLE_OAUTH_USERS LIKE 'registration_date'");
-if ($check_date->num_rows === 0) {
-    $conn->query("ALTER TABLE GOOGLE_OAUTH_USERS ADD COLUMN registration_date TIMESTAMP DEFAULT CURRENT_TIMESTAMP");
-}
-
-// Handle status update via dropdown
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
-    $oauth_id = intval($_POST['user_id']);
-    $status = intval($_POST['status']);
-    
-    $update_sql = "UPDATE GOOGLE_OAUTH_USERS SET approved = ? WHERE oauth_id = ?";
-    $stmt = $conn->prepare($update_sql);
-    $stmt->bind_param('ii', $status, $oauth_id);
-    $stmt->execute();
-    $stmt->close();
-    
-    header('Location: users.php?' . http_build_query(['page' => $_GET['page'] ?? 1, 'user_type' => $_GET['user_type'] ?? 'client']));
-    exit;
+// Check if status column exists, if not add it
+$check_status = $conn->query("SHOW COLUMNS FROM admins LIKE 'status'");
+if ($check_status->num_rows === 0) {
+    $conn->query("ALTER TABLE admins ADD COLUMN status ENUM('active', 'deactivated') DEFAULT 'active'");
 }
 
 // Handle admin CRUD operations
 $admin_action = isset($_GET['admin_action']) ? $_GET['admin_action'] : '';
+
+// Get fresh admin data (for editing)
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['get_admin']) && !empty($_GET['get_admin'])) {
+    header('Content-Type: application/json');
+    
+    $get_admin_id = intval($_GET['get_admin']);
+    
+    $fetch_sql = "SELECT admin_id, username, email, full_name, admin_image FROM admins WHERE admin_id = ?";
+    $stmt = $conn->prepare($fetch_sql);
+    if ($stmt) {
+        $stmt->bind_param('i', $get_admin_id);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        
+        if ($result->num_rows > 0) {
+            $admin = $result->fetch_assoc();
+            echo json_encode([
+                'success' => true,
+                'admin_id' => $admin['admin_id'],
+                'username' => $admin['username'],
+                'email' => $admin['email'],
+                'full_name' => $admin['full_name'],
+                'admin_image' => $admin['admin_image'] ?? 'profile.png'
+            ]);
+        } else {
+            echo json_encode(['success' => false, 'message' => 'Admin not found']);
+        }
+        
+        $stmt->close();
+    } else {
+        echo json_encode(['success' => false, 'message' => 'Error preparing statement']);
+    }
+    exit;
+}
 
 // Create Admin
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'create_admin') {
@@ -100,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
             }
             $stmt->close();
         }
-        header('Location: users.php?user_type=admin');
+        header('Location: users.php');
         exit;
     }
 }
@@ -152,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 if ($stmt->execute()) {
                     if ($is_ajax) {
                         header('Content-Type: application/json');
-                        echo json_encode(['success' => true, 'message' => 'Admin updated successfully', 'admin_id' => $update_admin_id, 'email' => $update_admin_email, 'full_name' => $update_admin_name, 'admin_image' => $update_admin_image]);
+                        echo json_encode(['success' => true, 'message' => 'Admin updated successfully', 'admin_id' => $update_admin_id, 'username' => $update_admin_username, 'email' => $update_admin_email, 'full_name' => $update_admin_name, 'admin_image' => $update_admin_image]);
                         exit;
                     }
                     $_SESSION['admin_message'] = 'Admin updated successfully';
@@ -176,7 +190,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
                 if ($stmt->execute()) {
                     if ($is_ajax) {
                         header('Content-Type: application/json');
-                        echo json_encode(['success' => true, 'message' => 'Admin updated successfully', 'admin_id' => $update_admin_id, 'email' => $update_admin_email, 'full_name' => $update_admin_name]);
+                        echo json_encode(['success' => true, 'message' => 'Admin updated successfully', 'admin_id' => $update_admin_id, 'username' => $update_admin_username, 'email' => $update_admin_email, 'full_name' => $update_admin_name]);
                         exit;
                     }
                     $_SESSION['admin_message'] = 'Admin updated successfully';
@@ -195,12 +209,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         }
     }
     if (!$is_ajax) {
-        header('Location: users.php?user_type=admin');
+        header('Location: users.php');
         exit;
     }
 }
 
-// Delete Admin
+// Delete Admin (permanent removal)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'delete_admin') {
     header('Content-Type: application/json');
     
@@ -221,17 +235,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $stmt->bind_param('i', $delete_admin_id);
         if ($stmt->execute()) {
             if ($is_ajax) {
-                echo json_encode(['success' => true, 'message' => 'Admin deleted successfully', 'admin_id' => $delete_admin_id]);
+                echo json_encode(['success' => true, 'message' => 'Admin removed successfully', 'admin_id' => $delete_admin_id]);
                 exit;
             }
-            $_SESSION['admin_message'] = 'Admin deleted successfully';
+            $_SESSION['admin_message'] = 'Admin removed successfully';
             $_SESSION['admin_message_type'] = 'success';
         } else {
             if ($is_ajax) {
-                echo json_encode(['success' => false, 'message' => 'Error deleting admin: ' . $stmt->error]);
+                echo json_encode(['success' => false, 'message' => 'Error removing admin: ' . $stmt->error]);
                 exit;
             }
-            $_SESSION['admin_message'] = 'Error deleting admin: ' . $stmt->error;
+            $_SESSION['admin_message'] = 'Error removing admin: ' . $stmt->error;
             $_SESSION['admin_message_type'] = 'error';
         }
         $stmt->close();
@@ -244,14 +258,92 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['
         $_SESSION['admin_message_type'] = 'error';
     }
     if (!$is_ajax) {
-        header('Location: users.php?user_type=admin');
+        header('Location: users.php');
+        exit;
+    }
+}
+
+// Deactivate Admin
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'deactivate_admin') {
+    header('Content-Type: application/json');
+    
+    $deactivate_admin_id = intval($_POST['deactivate_admin_id']);
+    
+    $is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+    
+    $update_sql = "UPDATE admins SET status = 'deactivated' WHERE admin_id = ?";
+    $stmt = $conn->prepare($update_sql);
+    if ($stmt) {
+        $stmt->bind_param('i', $deactivate_admin_id);
+        if ($stmt->execute()) {
+            if ($is_ajax) {
+                echo json_encode(['success' => true, 'message' => 'Admin deactivated successfully', 'admin_id' => $deactivate_admin_id]);
+                exit;
+            }
+            $_SESSION['admin_message'] = 'Admin deactivated successfully';
+            $_SESSION['admin_message_type'] = 'success';
+        } else {
+            if ($is_ajax) {
+                echo json_encode(['success' => false, 'message' => 'Error deactivating admin: ' . $stmt->error]);
+                exit;
+            }
+            $_SESSION['admin_message'] = 'Error deactivating admin: ' . $stmt->error;
+            $_SESSION['admin_message_type'] = 'error';
+        }
+        $stmt->close();
+    } else {
+        if ($is_ajax) {
+            echo json_encode(['success' => false, 'message' => 'Error preparing statement: ' . $conn->error]);
+            exit;
+        }
+        $_SESSION['admin_message'] = 'Error preparing statement: ' . $conn->error;
+        $_SESSION['admin_message_type'] = 'error';
+    }
+    if (!$is_ajax) {
+        header('Location: users.php');
+        exit;
+    }
+}
+
+// Reactivate Admin
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action']) && $_POST['action'] === 'reactivate_admin') {
+    header('Content-Type: application/json');
+    
+    $reactivate_admin_id = intval($_POST['reactivate_admin_id']);
+    
+    $is_ajax = !empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
+    
+    $update_sql = "UPDATE admins SET status = 'active' WHERE admin_id = ?";
+    $stmt = $conn->prepare($update_sql);
+    if ($stmt) {
+        $stmt->bind_param('i', $reactivate_admin_id);
+        if ($stmt->execute()) {
+            if ($is_ajax) {
+                echo json_encode(['success' => true, 'message' => 'Admin reactivated successfully', 'admin_id' => $reactivate_admin_id]);
+                exit;
+            }
+            $_SESSION['admin_message'] = 'Admin reactivated successfully';
+            $_SESSION['admin_message_type'] = 'success';
+        } else {
+            if ($is_ajax) {
+                echo json_encode(['success' => false, 'message' => 'Error reactivating admin: ' . $stmt->error]);
+                exit;
+            }
+            $_SESSION['admin_message'] = 'Error reactivating admin: ' . $stmt->error;
+            $_SESSION['admin_message_type'] = 'error';
+        }
+        $stmt->close();
+    }
+    if (!$is_ajax) {
+        header('Location: users.php');
         exit;
     }
 }
 
 // Get filter and search parameters
-$user_type = isset($_GET['user_type']) ? $_GET['user_type'] : 'client';
-$filter = isset($_GET['filter']) ? $_GET['filter'] : 'all';
+// Force admin-only view
+$user_type = 'admin';
+$status_filter = isset($_GET['status']) ? $_GET['status'] : 'active';
 $search = isset($_GET['search']) ? trim($_GET['search']) : '';
 $sort = isset($_GET['sort']) ? $_GET['sort'] : 'user_id_desc';
 
@@ -265,10 +357,17 @@ $where_clause = "1=1";
 $all_users = [];
 
 if ($user_type === 'admin') {
-    // Admin users query
+    // Build status filter
+    if ($status_filter === 'active') {
+        $where_clause = "status = 'active'";
+    } elseif ($status_filter === 'deactivated') {
+        $where_clause = "status = 'deactivated'";
+    }
+    
+    // Add search filter
     if (!empty($search)) {
         $search_term = $conn->real_escape_string($search);
-        $where_clause = "(username LIKE '%$search_term%' OR email LIKE '%$search_term%' OR full_name LIKE '%$search_term%')";
+        $where_clause .= " AND (username LIKE '%$search_term%' OR email LIKE '%$search_term%' OR full_name LIKE '%$search_term%')";
     }
     
     // Determine sort order for admins
@@ -292,7 +391,7 @@ if ($user_type === 'admin') {
     }
     
     // Fetch all admins
-    $all_users_sql = "SELECT admin_id, username, email, full_name, admin_image, created_at FROM admins WHERE $where_clause $order_clause";
+    $all_users_sql = "SELECT admin_id, username, email, full_name, admin_image, status, created_at FROM admins WHERE $where_clause $order_clause";
     $count_users_result = $conn->query("SELECT COUNT(*) as total FROM admins WHERE $where_clause");
     $count_row = $count_users_result->fetch_assoc();
     $total_records = $count_row['total'];
@@ -307,69 +406,15 @@ if ($user_type === 'admin') {
     }
     
     // Get admin stats
-    $counts = ['total' => $total_records, 'approved_count' => 0, 'pending_count' => 0];
-} else {
-    // Client users query (existing logic)
-    if ($filter === 'approved') {
-        $where_clause = "approved = 1";
-    } elseif ($filter === 'pending') {
-        $where_clause = "approved = 0";
-    }
-
-    if (!empty($search)) {
-        $search_term = $conn->real_escape_string($search);
-        $where_clause .= " AND (user_name LIKE '%$search_term%' OR email LIKE '%$search_term%')";
-    }
-
-    // Determine sort order
-    $order_clause = "ORDER BY oauth_id DESC";
-    switch ($sort) {
-        case 'name_asc':
-            $order_clause = "ORDER BY user_name ASC";
-            break;
-        case 'name_desc':
-            $order_clause = "ORDER BY user_name DESC";
-            break;
-        case 'email_asc':
-            $order_clause = "ORDER BY email ASC";
-            break;
-        case 'email_desc':
-            $order_clause = "ORDER BY email DESC";
-            break;
-        case 'status_approved':
-            $order_clause = "ORDER BY approved DESC, oauth_id DESC";
-            break;
-        case 'status_pending':
-            $order_clause = "ORDER BY approved ASC, oauth_id DESC";
-            break;
-        case 'user_id_asc':
-            $order_clause = "ORDER BY oauth_id ASC";
-            break;
-    }
-
-    // Fetch all users
-    $all_users_sql = "SELECT oauth_id, user_name, email, department, approved, avatar, registration_date FROM GOOGLE_OAUTH_USERS WHERE $where_clause $order_clause";
-    $count_users_result = $conn->query("SELECT COUNT(*) as total FROM GOOGLE_OAUTH_USERS WHERE $where_clause");
-    $count_row = $count_users_result->fetch_assoc();
-    $total_records = $count_row['total'];
-    $total_pages = ceil($total_records / $per_page);
-
-    // Add pagination to the query
-    $all_users_sql .= " LIMIT $per_page OFFSET $offset";
-    $all_users_result = $conn->query($all_users_sql);
-    if ($all_users_result) {
-        while ($row = $all_users_result->fetch_assoc()) {
-            $all_users[] = $row;
-        }
-    }
-
-    // Get counts for filter badges
-    $count_sql = "SELECT 
-        (SELECT COUNT(*) FROM GOOGLE_OAUTH_USERS) as total,
-        (SELECT COUNT(*) FROM GOOGLE_OAUTH_USERS WHERE approved = 1) as approved_count,
-        (SELECT COUNT(*) FROM GOOGLE_OAUTH_USERS WHERE approved = 0) as pending_count";
-    $count_result = $conn->query($count_sql);
-    $counts = $count_result->fetch_assoc();
+    $active_count_result = $conn->query("SELECT COUNT(*) as total FROM admins WHERE status = 'active'");
+    $active_row = $active_count_result->fetch_assoc();
+    $active_count = $active_row['total'];
+    
+    $deactivated_count_result = $conn->query("SELECT COUNT(*) as total FROM admins WHERE status = 'deactivated'");
+    $deactivated_row = $deactivated_count_result->fetch_assoc();
+    $deactivated_count = $deactivated_row['total'];
+    
+    $counts = ['active' => $active_count, 'deactivated' => $deactivated_count];
 }
 ?>
 
@@ -788,18 +833,8 @@ if ($user_type === 'admin') {
         <!-- Main Content -->
         <main class="content">
             <div class="content-header">
-                <h1>Users Management</h1>
-                <p>Manage Users and Admins effectively</p>
-            </div>
-
-            <!-- User Type Tabs -->
-            <div class="user-type-tabs">
-                <button class="tab-button <?= $user_type === 'client' ? 'active' : '' ?>" onclick="window.location.href='users.php?user_type=client'">
-                    <i class="bi bi-people"></i> Users (Client)
-                </button>
-                <button class="tab-button <?= $user_type === 'admin' ? 'active' : '' ?>" onclick="window.location.href='users.php?user_type=admin'">
-                    <i class="bi bi-shield-lock"></i> Admin
-                </button>
+                <h1>Admin Management</h1>
+                <p>Manage system administrators</p>
             </div>
 
             <!-- Display message if exists -->
@@ -810,36 +845,32 @@ if ($user_type === 'admin') {
                 <?php unset($_SESSION['admin_message']); unset($_SESSION['admin_message_type']); ?>
             <?php endif; ?>
 
+            <!-- Status Tabs -->
+            <div class="user-type-tabs">
+                <button class="tab-button <?= $status_filter === 'active' ? 'active' : '' ?>" 
+                        onclick="switchStatusTab('active')">
+                    Active Admins <span style="margin-left: 0.5rem; background: #3B82F6; color: white; padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.75rem;"><?= $counts['active'] ?></span>
+                </button>
+                <button class="tab-button <?= $status_filter === 'deactivated' ? 'active' : '' ?>" 
+                        onclick="switchStatusTab('deactivated')">
+                    Deactivated Admins <span style="margin-left: 0.5rem; background: #EF4444; color: white; padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.75rem;"><?= $counts['deactivated'] ?></span>
+                </button>
+            </div>
+
             <!-- Filter Bar -->
             <div class="filter-bar">
                 <div class="search-container">
-                    <input type="text" id="searchInput" placeholder="Search <?= $user_type === 'admin' ? 'admins' : 'users' ?>..." value="<?= htmlspecialchars($search) ?>">
+                    <input type="text" id="searchInput" placeholder="Search admins..." value="<?= htmlspecialchars($search) ?>">
                     <div id="searchSuggestions" class="search-suggestions"></div>
                 </div>
 
-                <?php if ($user_type === 'client'): ?>
                 <div class="filter-selects">
-                    <div class="filter-group">
-                        <label for="filterCategory">Filter:</label>
-                        <form method="GET" id="filterForm" style="display: contents;">
-                            <input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>">
-                            <input type="hidden" name="sort" value="<?= htmlspecialchars($sort) ?>">
-                            <input type="hidden" name="per_page" value="<?= htmlspecialchars($per_page) ?>">
-                            <input type="hidden" name="user_type" value="<?= htmlspecialchars($user_type) ?>">
-                            <select id="filterCategory" name="filter" onchange="document.getElementById('filterForm').submit()">
-                                <option value="all" <?= $filter === 'all' ? 'selected' : '' ?>>All Users (<?= $counts['total'] ?>)</option>
-                                <option value="approved" <?= $filter === 'approved' ? 'selected' : '' ?>>Approved (<?= $counts['approved_count'] ?>)</option>
-                                <option value="pending" <?= $filter === 'pending' ? 'selected' : '' ?>>Pending (<?= $counts['pending_count'] ?>)</option>
-                            </select>
-                        </form>
-                    </div>
-                <?php endif; ?>
 
                     <div class="filter-group">
                         <label for="sortBySelect">Sort by:</label>
                         <form method="GET" id="sortForm" style="display: contents;">
                             <input type="hidden" name="search" value="<?= htmlspecialchars($search) ?>">
-                            <input type="hidden" name="filter" value="<?= htmlspecialchars($filter) ?>">
+                            <input type="hidden" name="status" value="<?= htmlspecialchars($status_filter) ?>">
                             <input type="hidden" name="per_page" value="<?= htmlspecialchars($per_page) ?>">
                             <input type="hidden" name="user_type" value="<?= htmlspecialchars($user_type) ?>">
                             <select id="sortBySelect" name="sort" onchange="document.getElementById('sortForm').submit()">
@@ -852,16 +883,12 @@ if ($user_type === 'admin') {
                             </select>
                         </form>
                     </div>
-                <?php if ($user_type === 'client'): ?>
                 </div>
-                <?php endif; ?>
 
-                <?php if ($user_type === 'admin'): ?>
                 <button type="button" class="add-admin-btn" onclick="openAddAdminForm()">
                     <i class="bi bi-plus-lg"></i>
                     <span>New Admin</span>
                 </button>
-                <?php endif; ?>
             </div>
 
             <!-- Users Table -->
@@ -870,66 +897,52 @@ if ($user_type === 'admin') {
                     <table>
                         <thead>
                             <tr>
-                                <?php if ($user_type === 'client'): ?>
-                                    <th>Profile Picture</th>
-                                    <th>Name</th>
-                                    <th>Email</th>
-                                    <th>Department</th>
-                                    <th>Registered Date</th>
-                                <?php else: ?>
-                                    <th>Profile Picture</th>
-                                    <th>Full Name</th>
-                                    <th>Username</th>
-                                    <th>Email</th>
-                                    <th>Created Date</th>
-                                    <th>Actions</th>
-                                <?php endif; ?>
+                                <th>Profile Picture</th>
+                                <th>Full Name</th>
+                                <th>Username</th>
+                                <th>Email</th>
+                                <th>Created Date</th>
+                                <th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
                             <?php foreach ($all_users as $user): ?>
-                                <tr<?php if ($user_type === 'admin') echo ' data-admin-id="' . htmlspecialchars($user['admin_id']) . '"'; ?>>
-                                    <?php if ($user_type === 'client'): ?>
-                                        <td>
-                                            <img src="<?= htmlspecialchars($user['avatar'] ?? 'profile.png') ?>" alt="<?= htmlspecialchars($user['user_name']) ?>" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1px solid #D1D5DB;">
-                                        </td>
-                                        <td><?= htmlspecialchars($user['user_name']) ?></td>
-                                        <td><?= htmlspecialchars($user['email']) ?></td>
-                                        <td><?= htmlspecialchars($user['department'] ?? '-') ?></td>
-                                        <td>
-                                            <?php
-                                                $date = new DateTime($user['registration_date']);
-                                                echo $date->format('M d, Y h:i A');
-                                            ?>
-                                        </td>
-                                    <?php else: ?>
-                                        <td>
-                                            <img src="<?= htmlspecialchars($user['admin_image'] ?? 'profile.png') ?>" alt="<?= htmlspecialchars($user['full_name']) ?>" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1px solid #D1D5DB;">
-                                        </td>
-                                        <td><?= htmlspecialchars($user['full_name']) ?></td>
-                                        <td><?= htmlspecialchars($user['username']) ?></td>
-                                        <td><?= htmlspecialchars($user['email']) ?></td>
-                                        <td>
-                                            <?php
-                                                $date = new DateTime($user['created_at']);
-                                                echo $date->format('M d, Y h:i A');
-                                            ?>
-                                        </td>
-                                        <td>
-                                            <div class="admin-actions">
-                                                <button type="button" class="edit-btn" onclick="openEditModal(<?= htmlspecialchars(json_encode(['admin_id' => $user['admin_id'], 'username' => $user['username'], 'email' => $user['email'], 'full_name' => $user['full_name'], 'admin_image' => $user['admin_image'] ?? 'profile.png'])) ?>)" title="Edit">
-                                                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
-                                        <path d="M11.3333 2.00001C11.5084 1.82491 11.7163 1.68602 11.9447 1.59129C12.1731 1.49657 12.4173 1.44775 12.6667 1.44775C12.916 1.44775 13.1602 1.49657 13.3886 1.59129C13.617 1.68602 13.8249 1.82491 14 2.00001C14.1751 2.17511 14.314 2.38305 14.4087 2.61143C14.5034 2.83981 14.5522 3.08405 14.5522 3.33334C14.5522 3.58263 14.5034 3.82687 14.4087 4.05525C14.314 4.28363 14.1751 4.49157 14 4.66667L5.00001 13.6667L1.33334 14.6667L2.33334 11L11.3333 2.00001Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                                        </svg>
-                                                </button>
-                                                <button type="button" class="delete-btn" onclick="deleteAdmin(<?= $user['admin_id'] ?>)" title="Delete">
+                                <tr data-admin-id="<?= htmlspecialchars($user['admin_id']) ?>" data-admin-status="<?= htmlspecialchars($user['status']) ?>">
+                                    <td>
+                                        <img src="<?= htmlspecialchars($user['admin_image'] ?? 'profile.png') ?>" alt="<?= htmlspecialchars($user['full_name']) ?>" style="width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1px solid #D1D5DB;">
+                                    </td>
+                                    <td><?= htmlspecialchars($user['full_name']) ?></td>
+                                    <td><?= htmlspecialchars($user['username']) ?></td>
+                                    <td><?= htmlspecialchars($user['email']) ?></td>
+                                    <td>
+                                        <?php
+                                            $date = new DateTime($user['created_at']);
+                                            echo $date->format('M d, Y h:i A');
+                                        ?>
+                                    </td>
+                                    <td>
+                                        <div class="admin-actions">
+                                            <button type="button" class="edit-btn" onclick="openEditModal(<?= htmlspecialchars(json_encode(['admin_id' => $user['admin_id'], 'username' => $user['username'], 'email' => $user['email'], 'full_name' => $user['full_name'], 'admin_image' => $user['admin_image'] ?? 'profile.png'])) ?>)" title="Edit">
+                                                <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
+                                    <path d="M11.3333 2.00001C11.5084 1.82491 11.7163 1.68602 11.9447 1.59129C12.1731 1.49657 12.4173 1.44775 12.6667 1.44775C12.916 1.44775 13.1602 1.49657 13.3886 1.59129C13.617 1.68602 13.8249 1.82491 14 2.00001C14.1751 2.17511 14.314 2.38305 14.4087 2.61143C14.5034 2.83981 14.5522 3.08405 14.5522 3.33334C14.5522 3.58263 14.5034 3.82687 14.4087 4.05525C14.314 4.28363 14.1751 4.49157 14 4.66667L5.00001 13.6667L1.33334 14.6667L2.33334 11L11.3333 2.00001Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                            </button>
+                                            <?php if ($user['status'] === 'active'): ?>
+                                                <button type="button" class="delete-btn" onclick="deactivateAdmin(<?= $user['admin_id'] ?>)" title="Deactivate">
                                                     <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
                                         <path d="M4 6H16M15 6V16C15 17.1046 14.1046 18 13 18H7C5.89543 18 5 17.1046 5 16V6M15 6V5C15 3.89543 14.1046 3 13 3H7C5.89543 3 5 3.89543 5 5V6M8 9V14M12 9V14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
                                         </svg>
                                                 </button>
-                                            </div>
-                                        </td>
-                                    <?php endif; ?>
+                                            <?php else: ?>
+                                                <button type="button" class="edit-btn" onclick="reactivateAdmin(<?= $user['admin_id'] ?>)" title="Reactivate" style="background: #D1FAE5; color: #059669; border-color: #6EE7B7;">
+                                                    <svg width="16" height="16" viewBox="0 0 20 20" fill="none">
+                                        <path d="M3 10a7 7 0 1 0 14 0A7 7 0 0 0 3 10zm7-5a5 5 0 110 10 5 5 0 010-10z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                        <path d="M10 7v3l2 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                        </svg>
+                                                </button>
+                                            <?php endif; ?>
+                                        </div>
+                                    </td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -940,12 +953,16 @@ if ($user_type === 'admin') {
                             <div class="table-footer-left">
                                 <span>Showing data</span>
                                 <select class="per-page-select" onchange="changePerPage(this.value)">
-                                    <option value="5" <?php echo $per_page == 5 ? 'selected' : ''; ?>>5</option>
+                                    <option value="10" <?php echo $per_page == 10 ? 'selected' : ''; ?>>10</option>
+                                    <option value="20" <?php echo $per_page == 20 ? 'selected' : ''; ?>>20</option>
+                                    <option value="30" <?php echo $per_page == 30 ? 'selected' : ''; ?>>30</option>
+                                    <option value="40" <?php echo $per_page == 40 ? 'selected' : ''; ?>>40</option>
+                                    <option value="50" <?php echo $per_page == 50 ? 'selected' : ''; ?>>50</option>
                                 </select>
                                 <span>out of <?php echo $total_records; ?> entries found</span>
                             </div>
                             <div class="pagination">
-                                <a href="?page=<?php echo max(1, $page - 1); ?>&per_page=<?php echo $per_page; ?>&search=<?= htmlspecialchars($search) ?>&filter=<?= htmlspecialchars($filter) ?>&sort=<?= htmlspecialchars($sort) ?>&user_type=<?= htmlspecialchars($user_type) ?>" 
+                                <a href="?page=<?php echo max(1, $page - 1); ?>&per_page=<?php echo $per_page; ?>&search=<?= htmlspecialchars($search) ?>&status=<?= htmlspecialchars($status_filter) ?>&sort=<?= htmlspecialchars($sort) ?>" 
                                    class="pagination-btn <?php echo $page == 1 ? 'disabled' : ''; ?>">
                                     &lt;
                                 </a>
@@ -954,7 +971,7 @@ if ($user_type === 'admin') {
                                 $end_page = min($total_pages, $page + 2);
                                 
                                 if ($start_page > 1) {
-                                    echo '<a href="?page=1&per_page=' . $per_page . '&search=' . htmlspecialchars($search) . '&filter=' . htmlspecialchars($filter) . '&sort=' . htmlspecialchars($sort) . '&user_type=' . htmlspecialchars($user_type) . '" class="pagination-btn">1</a>';
+                                    echo '<a href="?page=1&per_page=' . $per_page . '&search=' . htmlspecialchars($search) . '&status=' . htmlspecialchars($status_filter) . '&sort=' . htmlspecialchars($sort) . '" class="pagination-btn">1</a>';
                                     if ($start_page > 2) {
                                         echo '<span class="pagination-btn disabled">...</span>';
                                     }
@@ -962,17 +979,17 @@ if ($user_type === 'admin') {
                                 
                                 for ($i = $start_page; $i <= $end_page; $i++) {
                                     $active = ($i == $page) ? 'active' : '';
-                                    echo '<a href="?page=' . $i . '&per_page=' . $per_page . '&search=' . htmlspecialchars($search) . '&filter=' . htmlspecialchars($filter) . '&sort=' . htmlspecialchars($sort) . '&user_type=' . htmlspecialchars($user_type) . '" class="pagination-btn ' . $active . '">' . $i . '</a>';
+                                    echo '<a href="?page=' . $i . '&per_page=' . $per_page . '&search=' . htmlspecialchars($search) . '&status=' . htmlspecialchars($status_filter) . '&sort=' . htmlspecialchars($sort) . '" class="pagination-btn ' . $active . '">' . $i . '</a>';
                                 }
                                 
                                 if ($end_page < $total_pages) {
                                     if ($end_page < $total_pages - 1) {
                                         echo '<span class="pagination-btn disabled">...</span>';
                                     }
-                                    echo '<a href="?page=' . $total_pages . '&per_page=' . $per_page . '&search=' . htmlspecialchars($search) . '&filter=' . htmlspecialchars($filter) . '&sort=' . htmlspecialchars($sort) . '&user_type=' . htmlspecialchars($user_type) . '" class="pagination-btn">' . $total_pages . '</a>';
+                                    echo '<a href="?page=' . $total_pages . '&per_page=' . $per_page . '&search=' . htmlspecialchars($search) . '&status=' . htmlspecialchars($status_filter) . '&sort=' . htmlspecialchars($sort) . '" class="pagination-btn">' . $total_pages . '</a>';
                                 }
                                 ?>
-                                <a href="?page=<?php echo min($total_pages, $page + 1); ?>&per_page=<?php echo $per_page; ?>&search=<?= htmlspecialchars($search) ?>&filter=<?= htmlspecialchars($filter) ?>&sort=<?= htmlspecialchars($sort) ?>&user_type=<?= htmlspecialchars($user_type) ?>" 
+                                <a href="?page=<?php echo min($total_pages, $page + 1); ?>&per_page=<?php echo $per_page; ?>&search=<?= htmlspecialchars($search) ?>&status=<?= htmlspecialchars($status_filter) ?>&sort=<?= htmlspecialchars($sort) ?>" 
                                    class="pagination-btn <?php echo $page >= $total_pages ? 'disabled' : ''; ?>">
                                     &gt;
                                 </a>
@@ -981,7 +998,7 @@ if ($user_type === 'admin') {
                     <?php else: ?>
                         <div style="text-align: center; padding: 3rem 1.5rem; color: #9CA3AF;">
                             <i class="bi bi-inbox" style="font-size: 3rem; display: block; margin-bottom: 1rem; color: #D1D5DB;"></i>
-                            <p style="font-size: 1.125rem; margin-bottom: 0.5rem;">No <?= $user_type === 'admin' ? 'admins' : 'users' ?> found</p>
+                            <p style="font-size: 1.125rem; margin-bottom: 0.5rem;">No admins found</p>
                             <p style="font-size: 0.875rem;">Try adjusting your search or filter criteria</p>
                         </div>
                     <?php endif; ?>
@@ -1078,7 +1095,30 @@ if ($user_type === 'admin') {
                 </div>
             </div>
 
-            <!-- Delete Admin Confirmation Modal -->
+            <!-- Deactivate Admin Confirmation Modal -->
+            <div id="deactivateAdminConfirmationOverlay" class="modal-overlay" style="display: none;">
+                <div class="modal-content" onclick="event.stopPropagation()" style="max-width: 400px;">
+                    <div style="margin-bottom: 1.5rem;">
+                        <div style="width: 60px; height: 60px; background: #FEE2E2; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 1rem;">
+                            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#DC2626" stroke-width="2">
+                                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"></path>
+                            </svg>
+                        </div>
+                        <h3 style="font-size: 1.25rem; font-weight: 700; color: #111827; margin: 0 0 0.5rem 0;">Deactivate Admin?</h3>
+                        <p style="font-size: 0.875rem; color: #6B7280; margin: 0;">This admin will be deactivated and can be reactivated later. The account data will be preserved.</p>
+                    </div>
+                    <div style="display: flex; gap: 1rem; justify-content: flex-end;">
+                        <button id="deactivateAdminCancel" type="button" style="padding: 0.75rem 1.5rem; background: #F3F4F6; color: #374151; border: 1px solid #E5E7EB; border-radius: 8px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-size: 0.875rem;">
+                            Cancel
+                        </button>
+                        <button id="deactivateAdminConfirm" type="button" style="padding: 0.75rem 1.5rem; background: #F97316; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-size: 0.875rem;">
+                            Deactivate
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Delete Admin Confirmation Modal (Permanent Removal) -->
             <div id="deleteAdminConfirmationOverlay" class="modal-overlay" style="display: none;">
                 <div class="modal-content" onclick="event.stopPropagation()" style="max-width: 400px;">
                     <div style="margin-bottom: 1.5rem;">
@@ -1087,19 +1127,34 @@ if ($user_type === 'admin') {
                                 <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"></path>
                             </svg>
                         </div>
-                        <h3 style="font-size: 1.25rem; font-weight: 700; color: #111827; margin: 0 0 0.5rem 0;">Delete Admin?</h3>
-                        <p style="font-size: 0.875rem; color: #6B7280; margin: 0;">Are you sure you want to delete this admin? This action cannot be undone.</p>
+                        <h3 style="font-size: 1.25rem; font-weight: 700; color: #111827; margin: 0 0 0.5rem 0;">Permanently Remove Admin?</h3>
+                        <p style="font-size: 0.875rem; color: #6B7280; margin: 0 0 1rem 0;">This action will permanently delete this admin account. <strong>This cannot be undone.</strong> All associated data will be removed.</p>
+                        <div style="background: #FEF2F2; border: 1px solid #FEE2E2; border-radius: 6px; padding: 0.75rem; color: #991B1B; font-size: 0.875rem;">
+                            <strong>Warning:</strong> This is a permanent deletion. Please ensure you have a backup if needed.
+                        </div>
                     </div>
                     <div style="display: flex; gap: 1rem; justify-content: flex-end;">
                         <button id="deleteAdminCancel" type="button" style="padding: 0.75rem 1.5rem; background: #F3F4F6; color: #374151; border: 1px solid #E5E7EB; border-radius: 8px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-size: 0.875rem;">
                             Cancel
                         </button>
                         <button id="deleteAdminConfirm" type="button" style="padding: 0.75rem 1.5rem; background: #DC2626; color: white; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; transition: all 0.2s; font-size: 0.875rem;">
-                            Delete
+                            Remove Permanently
                         </button>
                     </div>
                 </div>
             </div>
+
+            <!-- Deactivate Admin Form (hidden) -->
+            <form id="deactivateAdminForm" method="POST" action="" style="display: none;">
+                <input type="hidden" name="action" value="deactivate_admin">
+                <input type="hidden" name="deactivate_admin_id" id="deactivate_admin_id" value="">
+            </form>
+
+            <!-- Reactivate Admin Form (hidden) -->
+            <form id="reactivateAdminForm" method="POST" action="" style="display: none;">
+                <input type="hidden" name="action" value="reactivate_admin">
+                <input type="hidden" name="reactivate_admin_id" id="reactivate_admin_id" value="">
+            </form>
 
             <!-- Delete Admin Form (hidden) -->
             <form id="deleteAdminForm" method="POST" action="" style="display: none;">
@@ -1113,6 +1168,14 @@ if ($user_type === 'admin') {
         const searchInput = document.getElementById('searchInput');
         const searchSuggestions = document.getElementById('searchSuggestions');
         const userTable = document.querySelector('table tbody');
+
+        // Switch status tab function
+        function switchStatusTab(status) {
+            const urlParams = new URLSearchParams(window.location.search);
+            urlParams.set('status', status);
+            urlParams.set('page', '1');
+            window.location.href = '?' + urlParams.toString();
+        }
 
         // Image preview functions
         function previewAdminImage(input) {
@@ -1137,21 +1200,45 @@ if ($user_type === 'admin') {
 
         // Edit modal functions
         function openEditModal(adminData) {
-            document.getElementById('update_admin_id').value = adminData.admin_id;
-            document.getElementById('update_admin_username').value = adminData.username;
-            document.getElementById('update_admin_email').value = adminData.email;
-            document.getElementById('update_admin_full_name').value = adminData.full_name;
-            document.getElementById('update_admin_image').value = '';
+            // Fetch fresh admin data from server
+            const adminId = adminData.admin_id;
             
-            // Set preview image with proper error handling
-            const previewImg = document.getElementById('update_admin_image_preview');
-            const imageSrc = adminData.admin_image || 'profile.png';
-            previewImg.src = imageSrc;
-            previewImg.onerror = function() {
-                this.src = 'profile.png';
-            };
-            
-            document.getElementById('editAdminModal').classList.add('active');
+            (async function() {
+                try {
+                    const response = await fetch(`users.php?get_admin=${adminId}`, {
+                        method: 'GET',
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        // Populate form with fresh data
+                        document.getElementById('update_admin_id').value = data.admin_id;
+                        document.getElementById('update_admin_username').value = data.username;
+                        document.getElementById('update_admin_email').value = data.email;
+                        document.getElementById('update_admin_full_name').value = data.full_name;
+                        document.getElementById('update_admin_image').value = '';
+                        
+                        // Set preview image with proper error handling
+                        const previewImg = document.getElementById('update_admin_image_preview');
+                        const imageSrc = data.admin_image || 'profile.png';
+                        previewImg.src = imageSrc;
+                        previewImg.onerror = function() {
+                            this.src = 'profile.png';
+                        };
+                        
+                        document.getElementById('editAdminModal').classList.add('active');
+                    } else {
+                        showToast('Error loading admin data: ' + data.message, 'error');
+                    }
+                } catch (error) {
+                    showToast('Error loading admin data', 'error');
+                    console.error('Error:', error);
+                }
+            })();
         }
 
         function closeEditModal(event) {
@@ -1190,8 +1277,90 @@ if ($user_type === 'admin') {
             }, 3000);
         }
 
-        // Delete admin function with AJAX
-        function deleteAdmin(adminId) {
+        // Deactivate admin function with AJAX
+        function deactivateAdmin(adminId) {
+            document.getElementById('deactivate_admin_id').value = adminId;
+            document.getElementById('deactivateAdminConfirmationOverlay').style.display = 'flex';
+        }
+
+        // Deactivate confirmation handlers with AJAX
+        document.getElementById('deactivateAdminCancel')?.addEventListener('click', function() {
+            document.getElementById('deactivateAdminConfirmationOverlay').style.display = 'none';
+        });
+
+        document.getElementById('deactivateAdminConfirm')?.addEventListener('click', async function() {
+            const adminId = document.getElementById('deactivate_admin_id').value;
+            
+            const formData = new FormData();
+            formData.append('action', 'deactivate_admin');
+            formData.append('deactivate_admin_id', adminId);
+            
+            try {
+                const response = await fetch('users.php', {
+                    method: 'POST',
+                    body: formData,
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    // Remove row from table
+                    const row = document.querySelector(`tr[data-admin-id="${adminId}"]`);
+                    if (row) {
+                        row.style.animation = 'slideInRight 0.3s ease reverse';
+                        setTimeout(() => row.remove(), 300);
+                    }
+                    showToast(data.message, 'success');
+                    // Reload page after a delay to show updated admin counts
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showToast(data.message, 'error');
+                }
+                
+                document.getElementById('deactivateAdminConfirmationOverlay').style.display = 'none';
+            } catch (error) {
+                showToast('Error deactivating admin', 'error');
+                console.error('Error:', error);
+            }
+        });
+
+        // Reactivate admin function with AJAX
+        function reactivateAdmin(adminId) {
+            const formData = new FormData();
+            formData.append('action', 'reactivate_admin');
+            formData.append('reactivate_admin_id', adminId);
+            
+            (async function() {
+                try {
+                    const response = await fetch('users.php', {
+                        method: 'POST',
+                        body: formData,
+                        headers: {
+                            'X-Requested-With': 'XMLHttpRequest'
+                        }
+                    });
+                    
+                    const data = await response.json();
+                    
+                    if (data.success) {
+                        showToast(data.message, 'success');
+                        // Reload page after a delay
+                        setTimeout(() => location.reload(), 1000);
+                    } else {
+                        showToast(data.message, 'error');
+                    }
+                } catch (error) {
+                    showToast('Error reactivating admin', 'error');
+                    console.error('Error:', error);
+                }
+            })();
+        }
+
+        // Delete admin permanently function
+        function deleteAdminPermanent(adminId) {
             document.getElementById('delete_admin_id').value = adminId;
             document.getElementById('deleteAdminConfirmationOverlay').style.display = 'flex';
         }
@@ -1227,24 +1396,38 @@ if ($user_type === 'admin') {
                         setTimeout(() => row.remove(), 300);
                     }
                     showToast(data.message, 'success');
+                    // Reload page after a delay to show updated admin counts
+                    setTimeout(() => location.reload(), 1000);
                 } else {
                     showToast(data.message, 'error');
                 }
                 
                 document.getElementById('deleteAdminConfirmationOverlay').style.display = 'none';
             } catch (error) {
-                showToast('Error deleting admin', 'error');
+                showToast('Error removing admin', 'error');
                 console.error('Error:', error);
             }
         });
 
-        // Edit admin form submission with AJAX
+        // Close confirmation modals when clicking outside
+        document.getElementById('deactivateAdminConfirmationOverlay')?.addEventListener('click', function(event) {
+            if (event.target === this) {
+                this.style.display = 'none';
+            }
+        });
+
+        document.getElementById('deleteAdminConfirmationOverlay')?.addEventListener('click', function(event) {
+            if (event.target === this) {
+                this.style.display = 'none';
+            }
+        });
         const editAdminForm = document.querySelector('#editAdminModal form');
         if (editAdminForm) {
             editAdminForm.addEventListener('submit', async function(e) {
                 e.preventDefault();
                 
                 const adminId = document.getElementById('update_admin_id').value;
+                const username = document.getElementById('update_admin_username').value;
                 const email = document.getElementById('update_admin_email').value;
                 const fullName = document.getElementById('update_admin_full_name').value;
                 const imageFile = document.getElementById('update_admin_image').files[0];
@@ -1252,6 +1435,7 @@ if ($user_type === 'admin') {
                 const formData = new FormData();
                 formData.append('action', 'update_admin');
                 formData.append('update_admin_id', adminId);
+                formData.append('update_admin_username', username);
                 formData.append('update_admin_email', email);
                 formData.append('update_admin_full_name', fullName);
                 if (imageFile) {
@@ -1274,9 +1458,18 @@ if ($user_type === 'admin') {
                         const row = document.querySelector(`tr[data-admin-id="${adminId}"]`);
                         if (row) {
                             const cells = row.querySelectorAll('td');
-                            if (cells.length >= 4) {
-                                cells[2].textContent = email;
-                                cells[3].textContent = fullName;
+                            if (cells.length >= 5) {
+                                cells[1].textContent = data.full_name;  // Full Name
+                                cells[2].textContent = data.username;   // Username
+                                cells[3].textContent = data.email;      // Email
+                                // cells[4] is Created Date - don't update
+                                // Update image if provided
+                                if (data.admin_image) {
+                                    const img = cells[0].querySelector('img');
+                                    if (img) {
+                                        img.src = data.admin_image;
+                                    }
+                                }
                             }
                         }
                         closeEditModal();

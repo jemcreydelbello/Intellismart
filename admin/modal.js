@@ -33,6 +33,7 @@ function clearCategoryContext() {
     sessionStorage.removeItem('selectedSubcategory');
 }
 
+// Helper function to get file type icon SVG
 function toggleCreateForm() {
     const container = document.getElementById('articleFormContainer');
     const tableContainer = document.getElementById('tableContainer');
@@ -78,12 +79,14 @@ function toggleCreateForm() {
         document.getElementById('articleModalForm').reset();
         document.getElementById('article_id').value = '';
         document.getElementById('modal_type').value = '';
-        document.getElementById('modal_status').value = 'Publish';  // Default to Publish (draft)
         hideAllTypeFields();
         container.style.display = 'block';
         if (tableContainer) tableContainer.style.display = 'none';
         if (contentHeader) contentHeader.style.display = 'none';
         if (filtersSection) filtersSection.style.display = 'none';
+        
+        // Clear attachments for new article
+        clearAttachmentsList();
         
         // Scroll to form
         container.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -261,31 +264,13 @@ function openEditModal(articleId) {
                 if (article.category_id && article.category_id > 0) {
                     const categorySelect = document.getElementById('modal_category_id');
                     if (categorySelect) {
-                        // Find and select the category
-                        for (let i = 0; i < categorySelect.options.length; i++) {
-                            if (categorySelect.options[i].getAttribute('data-cat-id') == article.category_id) {
-                                categorySelect.value = categorySelect.options[i].value;
-                                break;
-                            }
-                        }
-                        
-                        // Trigger change event to fetch subcategories
-                        categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
-                        
-                        // Wait for subcategories to load, then set subcategory
-                        setTimeout(() => {
-                            if (article.subcategory_id && article.subcategory_id > 0) {
-                                const subcategorySelect = document.getElementById('modal_category');
-                                // Set by subcategory_id value
-                                subcategorySelect.value = article.subcategory_id;
-                            }
-                        }, 300);
+                        // Select the option whose value matches article.category_id
+                        categorySelect.value = String(article.category_id);
                     }
                 } else if (article.category) {
                     // Fallback: set by category name if no category_id
                     document.getElementById('modal_category').value = article.category;
                 }
-                document.getElementById('modal_status').value = article.status || 'Publish';  // Set status field
                 
                 // Set the article type
                 const detectedType = article.type || 'standard';
@@ -310,7 +295,7 @@ function openEditModal(articleId) {
                             const stepHtml = `
                                 <div class="step-item" data-step="${stepNum}">
                                     <input type="text" placeholder="Step ${stepNum} Title" class="step-title" name="step_${stepNum}_title" value="${step.title || ''}" style="width: 100%; padding: 0.5rem; margin-bottom: 0.5rem; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 0.875rem;">
-                                    <div class="step-editor" data-step="${stepNum}" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 100px; max-height: 200px; margin-bottom: 0.5rem;"></div>
+                                    <div class="step-editor" data-step="${stepNum}" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 100px; margin-bottom: 0.5rem;"></div>
                                     <textarea placeholder="Step ${stepNum} Description" class="step-description" name="step_${stepNum}_description" style="display: none;">${step.description || ''}</textarea>
                                     ${imagePreview}
                                     <input type="file" id="step_${stepNum}_file" class="step-file" name="step_${stepNum}_file" accept="image/*,.pdf,.doc,.docx" style="width: 100%; padding: 0.5rem; border: 1px solid #D1D5DB; border-radius: 4px; background: white; cursor: pointer; font-size: 0.875rem;">
@@ -334,7 +319,7 @@ function openEditModal(articleId) {
                         // Add the "Add Step" button after all steps
                         stepsContainer.insertAdjacentHTML('beforeend', '<div style="margin-top: 0.5rem;"><button type="button" class="btn-secondary" onclick="addStep()">Add Step</button></div>');
                     } else {
-                        stepsContainer.innerHTML = '<div class="step-item" data-step="1"><input type="text" placeholder="Step 1 Title" class="step-title" name="step_1_title" style="width: 100%; padding: 0.5rem; margin-bottom: 0.5rem; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 0.875rem;"><div class="step-editor" data-step="1" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 100px; max-height: 200px; margin-bottom: 0.5rem;"></div><textarea placeholder="Step 1 Description" class="step-description" name="step_1_description" style="display: none;"></textarea><input type="file" id="step_1_file" class="step-file" name="step_1_file" accept="image/*,.pdf,.doc,.docx" style="width: 100%; padding: 0.5rem; border: 1px solid #D1D5DB; border-radius: 4px; background: white; cursor: pointer; font-size: 0.875rem;"></div><div style="margin-top: 0.5rem;"><button type="button" class="btn-secondary" onclick="addStep()">Add Step</button></div>';
+                        stepsContainer.innerHTML = '<div class="step-item" data-step="1"><input type="text" placeholder="Step 1 Title" class="step-title" name="step_1_title" style="width: 100%; padding: 0.5rem; margin-bottom: 0.5rem; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 0.875rem;"><div class="step-editor" data-step="1" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 100px; margin-bottom: 0.5rem;"></div><textarea placeholder="Step 1 Description" class="step-description" name="step_1_description" style="display: none;"></textarea><input type="file" id="step_1_file" class="step-file" name="step_1_file" accept="image/*,.pdf,.doc,.docx" style="width: 100%; padding: 0.5rem; border: 1px solid #D1D5DB; border-radius: 4px; background: white; cursor: pointer; font-size: 0.875rem;"></div><div style="margin-top: 0.5rem;"><button type="button" class="btn-secondary" onclick="addStep()">Add Step</button></div>';
                     }
                 } else if (detectedType === 'standard') {
                     document.getElementById('modal_description').value = article.content || '';
@@ -497,6 +482,9 @@ function openEditModal(articleId) {
                 if (container) {
                     container.style.display = 'block';
                 }
+                
+                // Load attachments for this article
+                loadArticleAttachments(articleId);
             } else {
                 alert('Error loading article: ' + data.message);
             }
@@ -647,8 +635,8 @@ function addStep() {
     
     const stepHTML = `
         <div class="step-item" data-step="${stepCount}">
-            <input type="text" placeholder="Step ${stepCount} Title" class="step-title" name="step_${stepCount}_title" style="width: 100%; padding: 0.5rem; margin-bottom: 0.5rem; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 0.875rem;">
-            <div class="step-editor" data-step="${stepCount}" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 100px; max-height: 200px; margin-bottom: 0.5rem;"></div>
+            <input type="text" placeholder="Step ${stepCount} Title" class="step-title" name="step_${stepCount}_title" style="width: 100%; padding: 0.75rem; margin-bottom: 1rem; border: 1px solid #E5E7EB; border-radius: 4px; font-size: 0.95rem;">
+            <div class="step-editor" data-step="${stepCount}" style="background: white; border: 1px solid #E5E7EB; border-radius: 4px; min-height: 280px; margin-bottom: 1rem; overflow-y: auto;"></div>
             <textarea placeholder="Step ${stepCount} Description" class="step-description" name="step_${stepCount}_description" style="display: none;"></textarea>
             <div style="margin-top: 1rem; padding: 1rem; background: #F3F4F6; border-radius: 6px;">
                 <label for="step_${stepCount}_file" style="display: block; font-weight: 500; color: #374151; margin-bottom: 0.5rem; font-size: 0.875rem;">Upload File (Optional)</label>
@@ -690,6 +678,7 @@ function addStep() {
                             [{ 'list': 'ordered'}, { 'list': 'bullet' }],
                             [{ 'script': 'sub'}, { 'script': 'super' }],
                             [{ 'align': [] }],
+                            [{ 'indent': '+1' }, { 'indent': '-1' }],
                             ['link', 'image', 'video'],
                             ['clean']
                         ]
@@ -778,13 +767,6 @@ function updateSelectedTags() {
     console.log('Selected tags count:', selectedTags.length);
     console.log('Selected tags:', selectedTags);
 
-    // Limit to 3 tags
-    if (selectedTags.length > 3) {
-        checkboxes[checkboxes.length - 1].checked = false;
-        selectedTags.pop();
-        showNotification('Maximum 3 tags allowed per article', 'error');
-    }
-
     updateSelectedTagsDisplay();
 }
 
@@ -849,7 +831,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (window.quillEditors.description) {
                     const descContent = window.quillEditors.description.root.innerHTML;
                     console.log('Description content:', descContent);
-                    document.getElementById('modal_description').value = descContent;
+                    const descTextarea = document.getElementById('modal_description');
+                    // Check if there's a table display div after the description editor
+                    const descriptionEditor = document.getElementById('descriptionEditor');
+                    if (descriptionEditor && descriptionEditor.nextElementSibling && descriptionEditor.nextElementSibling.classList.contains('ql-table-display')) {
+                        const tableDisplay = descriptionEditor.nextElementSibling;
+                        const tableHTML = tableDisplay.innerHTML;
+                        descTextarea.value = descContent + tableHTML + '<p><br></p>';
+                        console.log('Description textarea updated with table:', descTextarea.value.substring(0, 100));
+                    } else {
+                        descTextarea.value = descContent;
+                    }
                 }
                 
                 // Sync question editor
@@ -858,8 +850,26 @@ document.addEventListener('DOMContentLoaded', function() {
                     console.log('Question content:', qContent);
                     const qTextarea = document.getElementById('modal_question');
                     if (qTextarea) {
-                        qTextarea.value = qContent;
-                        console.log('Question textarea updated:', qTextarea.value);
+                        // Look for table display div anywhere after the question editor (not just immediate sibling)
+                        const questionEditor = document.getElementById('questionEditor');
+                        console.log('✓ Looking for table display div...');
+                        
+                        // Find all table display divs in the parent
+                        const parentContainer = questionEditor.closest('.form-group') || questionEditor.parentElement;
+                        const tableDisplay = parentContainer ? parentContainer.querySelector('.ql-table-display') : null;
+                        
+                        if (tableDisplay) {
+                            const tableHTML = tableDisplay.innerHTML;
+                            console.log('✓ Table display div found! HTML preview:', tableHTML.substring(0, 100));
+                            // Prepend any existing content before the table
+                            qTextarea.value = qContent + tableHTML + '<p><br></p>';
+                            console.log('✓ Question textarea updated with table');
+                            console.log('✓ Textarea value:', qTextarea.value.substring(0, 150));
+                        } else {
+                            console.log('✗ No table display div found in parent container');
+                            qTextarea.value = qContent;
+                            console.log('Question textarea updated without table');
+                        }
                     }
                 }
                 
@@ -869,8 +879,36 @@ document.addEventListener('DOMContentLoaded', function() {
                     console.log('Answer content:', aContent);
                     const aTextarea = document.getElementById('modal_answer');
                     if (aTextarea) {
-                        aTextarea.value = aContent;
-                        console.log('Answer textarea updated:', aTextarea.value);
+                        // Check if there's a table display div after the answer editor
+                        const answerEditor = document.getElementById('answerEditor');
+                        if (answerEditor && answerEditor.nextElementSibling && answerEditor.nextElementSibling.classList.contains('ql-table-display')) {
+                            const tableDisplay = answerEditor.nextElementSibling;
+                            const tableHTML = tableDisplay.innerHTML;
+                            aTextarea.value = aContent + tableHTML + '<p><br></p>';
+                            console.log('Answer textarea updated with table:', aTextarea.value.substring(0, 100));
+                        } else {
+                            aTextarea.value = aContent;
+                            console.log('Answer textarea updated:', aTextarea.value);
+                        }
+                    }
+                }
+                
+                // Sync introduction editor
+                if (window.quillEditors.introduction) {
+                    const introContent = window.quillEditors.introduction.root.innerHTML;
+                    console.log('Introduction content:', introContent);
+                    const introTextarea = document.getElementById('modal_introduction');
+                    if (introTextarea) {
+                        // Check if there's a table display div after the introduction editor
+                        const introductionEditor = document.getElementById('introductionEditor');
+                        if (introductionEditor && introductionEditor.nextElementSibling && introductionEditor.nextElementSibling.classList.contains('ql-table-display')) {
+                            const tableDisplay = introductionEditor.nextElementSibling;
+                            const tableHTML = tableDisplay.innerHTML;
+                            introTextarea.value = introContent + tableHTML + '<p><br></p>';
+                            console.log('Introduction textarea updated with table:', introTextarea.value.substring(0, 100));
+                        } else {
+                            introTextarea.value = introContent;
+                        }
                     }
                 }
                 
@@ -881,13 +919,27 @@ document.addEventListener('DOMContentLoaded', function() {
                         if (textarea) {
                             const stepContent = window.quillEditors.steps[stepNum].root.innerHTML;
                             console.log(`Step ${stepNum} content:`, stepContent);
-                            textarea.value = stepContent;
+                            // Check if there's a table display div for this step
+                            const stepEditor = document.querySelector(`[data-step="${stepNum}"]`);
+                            if (stepEditor && stepEditor.nextElementSibling && stepEditor.nextElementSibling.classList.contains('ql-table-display')) {
+                                const tableDisplay = stepEditor.nextElementSibling;
+                                const tableHTML = tableDisplay.innerHTML;
+                                textarea.value = stepContent + tableHTML + '<p><br></p>';
+                            } else {
+                                textarea.value = stepContent;
+                            }
                         }
                     }
                 });
             }
             
             const formData = new FormData(form);
+            
+            // Add staged attachments for both new and edited articles
+            if (stagingAttachments && stagingAttachments.length > 0) {
+                formData.append('staged_attachments', JSON.stringify(stagingAttachments));
+                console.log('Added staged attachments:', stagingAttachments);
+            }
             
             // When editing, remove empty file inputs and send a preservation flag
             if (isEditMode) {
@@ -1042,6 +1094,11 @@ document.addEventListener('DOMContentLoaded', function() {
                             document.getElementById('selected_tags').value = '';
                             document.getElementById('selectedTagsDisplay').innerHTML = '<span style="color: #9CA3AF; align-self: center;">No tags selected</span>';
                             
+                            // Clear attachments for next article
+                            if (typeof clearAttachmentsList === 'function') {
+                                clearAttachmentsList();
+                            }
+                            
                             // Restore category and subcategory from filter if they exist
                             if (filterCategory) {
                                 const categorySelect = document.getElementById('modal_category');
@@ -1062,6 +1119,9 @@ document.addEventListener('DOMContentLoaded', function() {
                             document.getElementById('articleFormContainer').scrollIntoView({ behavior: 'smooth', block: 'start' });
                         } else {
                             // Normal behavior - close form and reload with pagination
+                            // Clear staged attachments since they've been saved
+                            stagingAttachments = [];
+                            
                             if (!isEditMode) {
                                 toggleCreateForm();
                             } else {
@@ -1381,6 +1441,9 @@ function showArticleDetails(articleId, event) {
                 
                 // Show details modal
                 document.getElementById('detailsModalOverlay').classList.add('active');
+                
+                // Load and display attachments
+                loadDetailsAttachments(articleId);
             } else {
                 console.error('API returned error:', data.message);
                 alert('Error loading article: ' + data.message);
@@ -1526,3 +1589,70 @@ document.addEventListener('change', function(e) {
         }
     }
 }, true);
+
+// Load and display attachments in details modal
+function loadDetailsAttachments(articleId) {
+    const attachmentsSection = document.getElementById('attachmentsSection');
+    const attachmentsList = document.getElementById('detailsAttachmentsList');
+    
+    if (!attachmentsSection || !attachmentsList) return;
+    
+    fetch(`manage_attachments.php?article_id=${articleId}`)
+    .then(response => response.json())
+    .then(data => {
+        if (data.success && data.attachments && data.attachments.length > 0) {
+            // Hide section initially if no attachments
+            attachmentsSection.style.display = 'block';
+            
+            // Clear previous content
+            attachmentsList.innerHTML = '';
+            
+            // Add each attachment
+            data.attachments.forEach(attachment => {
+                const ext = attachment.original_filename.split('.').pop().toUpperCase();
+                const fileSizeKB = (attachment.file_size / 1024).toFixed(2);
+                
+                const attachmentItem = document.createElement('div');
+                attachmentItem.style.cssText = 'display: flex; align-items: center; gap: 1rem; padding: 1rem; background: white; border: 1px solid #E5E7EB; border-radius: 6px; transition: all 0.2s ease; cursor: pointer;';
+                attachmentItem.onmouseover = function() {
+                    this.style.background = '#F9FAFB';
+                    this.style.borderColor = '#D1D5DB';
+                    this.style.boxShadow = '0 2px 4px rgba(0, 0, 0, 0.05)';
+                };
+                attachmentItem.onmouseout = function() {
+                    this.style.background = 'white';
+                    this.style.borderColor = '#E5E7EB';
+                    this.style.boxShadow = 'none';
+                };
+                
+                attachmentItem.innerHTML = `
+                    <div style="display: flex; align-items: center; gap: 1rem; padding: 1rem; background: linear-gradient(to right, rgb(240, 249, 255), rgb(255, 247, 237)); border: 1px solid rgb(191, 219, 254); border-radius: 8px; flex: 1; transition: all 0.2s ease;" onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,0.1)'; this.style.borderColor='rgb(147, 197, 253)';" onmouseout="this.style.boxShadow='none'; this.style.borderColor='rgb(191, 219, 254)';">
+                        <div style="width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; background: linear-gradient(90deg, #3B82F6 0%, #F97316 100%); color: white; border-radius: 6px; flex-shrink: 0; font-size: 0.7rem; font-weight: bold;">
+                            ${ext.substring(0, 3)}
+                        </div>
+                        <div style="flex: 1; min-width: 0;">
+                            <div style="font-weight: 500; color: #1F2937; word-break: break-word;">${attachment.original_filename}</div>
+                            <div style="color: #6B7280; font-size: 0.875rem;">${fileSizeKB} KB</div>
+                        </div>
+                        <a href="download_article_attachment.php?id=${attachment.attachment_id}" style="display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; background: linear-gradient(90deg, #3B82F6 0%, #F97316 100%); color: white; border-radius: 6px; text-decoration: none; transition: all 0.2s ease; flex-shrink: 0;" title="Download file" onmouseover="this.style.transform='scale(1.05)'; this.style.boxShadow='0 4px 12px rgba(59, 130, 246, 0.3)'" onmouseout="this.style.transform='scale(1)'; this.style.boxShadow='none'">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                                <polyline points="7 10 12 15 17 10"></polyline>
+                                <line x1="12" y1="15" x2="12" y2="3"></line>
+                            </svg>
+                        </a>
+                    </div>
+                `;
+                
+                attachmentsList.appendChild(attachmentItem);
+            });
+        } else {
+            // No attachments - hide the section
+            attachmentsSection.style.display = 'none';
+        }
+    })
+    .catch(error => {
+        console.error('Error loading attachments:', error);
+        attachmentsSection.style.display = 'none';
+    });
+}

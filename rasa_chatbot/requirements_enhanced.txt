@@ -1,0 +1,31 @@
+# Enhanced RAG Chatbot Requirements
+# Python 3.10
+
+# Core LangChain stack
+langchain==0.2.16
+langchain-community==0.2.16
+langchain-core==0.2.38
+
+# Vector Database
+chromadb==1.4.1
+
+# Embeddings
+sentence-transformers==5.2.2
+torch==2.10.0
+transformers==5.0.0
+
+# LLM Integration
+ollama==0.2.0
+
+# Web Framework
+flask==3.1.2
+flask-cors==6.0.2
+
+# Utilities
+requests==2.32.5
+python-dotenv==1.0.0
+
+# Support dependencies
+scikit-learn==1.7.2
+numpy==1.24.3
+scipy==1.11.4

@@ -18,10 +18,10 @@ $stmt = $conn->prepare("
     SELECT 
         a.article_id as id,
         a.title, 
-        sc.subcategory_name as category,
+        c.category_name as category,
         'article' as type
     FROM articles a
-    LEFT JOIN subcategories sc ON a.subcategory_id = sc.subcategory_id
+    LEFT JOIN categories c ON a.category_id = c.category_id
     WHERE (a.title LIKE ? OR a.content LIKE ?)
        AND a.status = 'Published'
     LIMIT 10

@@ -7,6 +7,7 @@ $user_name = isset($_SESSION['client_name']) ? htmlspecialchars($_SESSION['clien
 $user_email = isset($_SESSION['client_email']) ? htmlspecialchars($_SESSION['client_email']) : '';
 $profile_picture = isset($_SESSION['client_picture']) ? $_SESSION['client_picture'] : null;
 $is_logged_in = isset($_SESSION['client_id']) && !empty($_SESSION['client_id']);
+$current_page = basename($_SERVER['PHP_SELF']);
 ?>
 
 <style>
@@ -21,16 +22,15 @@ $is_logged_in = isset($_SESSION['client_id']) && !empty($_SESSION['client_id']);
 </style>
 
 <nav class="navbar">
-    <div class="logo" style="justify-content: flex-start;">
-        <a href="index.php" style="text-decoration: none; color: inherit; display: flex; align-items: center; gap: 0.25rem; flex-shrink: 0;">
-            <img src="../admin/assets/img/hr2.png" alt="HR Logo" style="height: 30px; object-fit: contain;">
-            <span style="font-family: 'Yaro Op Black', sans-serif; color: #00AEEF; font-size: 1.1rem; md:font-size: 1.4rem; margin-top: 3.5px; margin-left: 0px; white-space: nowrap;">H<span style="font-family: 'Yaro Op Black', sans-serif; color: #f07e32;">R</span></span>
-            <span style="font-family: 'Yaro Op Black', sans-serif; color: #00AEEF; font-size: 1.1rem; md:font-size: 1.4rem; margin-top: 3.5px; margin-left: 0px; white-space: nowrap;">Ge<span style="font-family: 'Yaro Op Black', sans-serif; color: #f07e32;">nie</span></span>
+    <div class="logo" style="display: flex; align-items: center; height: 50px;">
+        <a href="index.php" style="text-decoration: none; color: inherit; display: flex; align-items: center; height: 100%; gap: 6px; flex-shrink: 0;">
+            <img src="assets/img/Intellismart.jpg" alt="Intellismart Logo" style="height: 40px; width: auto; object-fit: contain; flex-shrink: 0;">
+            <img src="../admin/assets/img/smart1.png" alt="Input Smart" style="height: 38px; width: auto; object-fit: contain; flex-shrink: 0;">
         </a>
     </div>
 
     <div class="navbar-actions">
-        <?php if ($is_logged_in): ?>
+        <?php if ($current_page !== 'index.php'): ?>
             <!-- Search Icon and Bar in Navbar -->
             <div class="relative" style="position: relative;">
                 <button
@@ -54,7 +54,9 @@ $is_logged_in = isset($_SESSION['client_id']) && !empty($_SESSION['client_id']);
                     <div id="navbarSearchResults" class="absolute w-full mt-2 top-full left-0 rounded-lg overflow-hidden" style="width: min(90vw, 350px); max-width: calc(100vw - 1rem);"></div>
                 </div>
             </div>
+        <?php endif; ?>
 
+        <?php if ($is_logged_in): ?>
             <div class="user-profile-container relative" style="overflow: visible;">
                 <button
                     type="button"
@@ -152,7 +154,7 @@ navbarSearchInput.addEventListener('input', async function() {
         const maxResults = 4;
         const totalResults = data.length;
         
-        // Loop to display first four results
+        //first 4 display res
         for (let item of data) {
             if (resultCount >= maxResults) break;
             
@@ -171,29 +173,14 @@ navbarSearchInput.addEventListener('input', async function() {
                     </div>
                 `;
                 resultCount++;
-            } else if (item.type === 'subcategory') {
-                html += `
-                    <div class="p-3 border-b hover:bg-gray-50 cursor-pointer transition text-sm" onclick="window.location.href='subcategory_page.php?subcat_id=${item.id}'">
-                        <div class="flex items-center gap-2">
-                            <i class="bi bi-folder2 text-orange-500"></i>
-                            <div class="flex-1">
-                                <h4 class="font-semibold text-gray-800 text-xs">${item.title}</h4>
-                                <span class="text-xs bg-orange-100 text-orange-700 px-2 py-0.5 rounded inline-block mt-0.5">
-                                    Subcategory
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                `;
-                resultCount++;
             } else if (item.type === 'category') {
                 html += `
                     <div class="p-3 border-b hover:bg-gray-50 cursor-pointer transition text-sm" onclick="window.location.href='category_page.php?cat_id=${item.id}'">
                         <div class="flex items-center gap-2">
-                            <i class="bi bi-folder-fill text-green-500"></i>
+                            <i class="bi bi-folder-fill text-blue-500"></i>
                             <div class="flex-1">
                                 <h4 class="font-semibold text-gray-800 text-xs">${item.title}</h4>
-                                <span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded inline-block mt-0.5">
+                                <span class="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded inline-block mt-0.5">
                                     Category
                                 </span>
                             </div>
